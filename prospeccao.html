@@ -211,7 +211,7 @@
     <div style="display:flex;justify-content:space-between"><h2>Base e ajustes</h2><button class="ic" onclick="closeModal('mAjustes')">✕</button></div>
     <div class="section-title" style="margin-top:0">1. Base de empresas</div>
     <div class="info-box" id="aj-base">—</div>
-    <div class="field"><label>Arquivo prospects_es_AAAA-MM.csv.gz</label><input type="file" id="aj-arquivo" accept=".gz,.csv"></div>
+    <div class="field"><label>Arquivo prospects_es_AAAA-MM.csv.gz (ou de coordenadas do IBGE)</label><input type="file" id="aj-arquivo" accept=".gz,.csv"></div>
     <button class="btn" onclick="importar()">Importar / atualizar base</button>
     <div id="aj-geo-bloco">
     <div class="section-title">2. Localização dos endereços (Google)</div>
@@ -796,7 +796,9 @@ async function importar() {
     const r = await fetch('/api/prospeccao/importar', { method: 'POST', body: fd, credentials: 'same-origin' });
     const j = await r.json();
     if (!r.ok || !j.ok) throw new Error(j.error || 'Falha na importação');
-    toast(`Base ${j.base_mes}: ${j.inseridos} novas, ${j.atualizados} atualizadas, ${j.sairam} saíram`);
+    toast(j.coordenadas
+      ? `Coordenadas (${j.fonte}): ${j.atualizadas} empresas ganharam localização melhor, de ${j.linhas} no arquivo`
+      : `Base ${j.base_mes}: ${j.inseridos} novas, ${j.atualizados} atualizadas, ${j.sairam} saíram`);
     await carregarFiltros(); await abrirAjustes(); carregarHoje(); LISTA = [];
   } catch (e) { toast(e.message, 'err'); }
 }

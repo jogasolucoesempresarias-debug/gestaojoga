@@ -250,3 +250,24 @@ def test_google_erro_momentaneo_tenta_de_novo(client, server, monkeypatch):
     r = client.post('/api/prospeccao/rota/otimizar', json={}).get_json()
     assert r['paradas'][0]['lat'] == -20.85 and not r['avisos']
     assert server.scalar("SELECT SUM(qtd) FROM geocode_uso") == 2   # a tentativa que falhou também conta
+
+
+def test_coordenadas_do_ibge_so_melhoram_a_localizacao(client, server):
+    _importar(client, [_linha('11111111', 'SEM LOCAL'), _linha('22222222', 'CIDADE'),
+                       _linha('33333333', 'NUMERO GOOGLE'), _linha('44444444', 'MANUAL')])
+    server.execute("UPDATE prospects SET lat=-20.0, lng=-40.5, geo_precisao='municipio' WHERE cnpj_basico='22222222'")
+    server.execute("UPDATE prospects SET lat=-20.1, lng=-40.6, geo_precisao='endereco' WHERE cnpj_basico='33333333'")
+    server.execute("UPDATE prospects SET lat=-20.2, lng=-40.7, geo_precisao='manual' WHERE cnpj_basico='44444444'")
+    txt = ("#coordenadas;cnefe2022\ncnpj_basico;lat;lng;precisao\n"
+           "11111111;-20.85;-41.11;rua\n22222222;-20.86;-41.12;endereco\n"
+           "33333333;-20.87;-41.13;cep\n44444444;-20.88;-41.14;endereco\n"
+           "55555555;-20.89;-41.15;endereco\n99999999;-10.0;-50.0;endereco\n")
+    r = client.post('/api/prospeccao/importar', content_type='multipart/form-data',
+                    data={'arquivo': (io.BytesIO(gzip.compress(txt.encode())), 'coords.csv.gz')}).get_json()
+    assert r['coordenadas'] and r['linhas'] == 5 and r['atualizadas'] == 2   # fora do ES é descartada
+    geo = {x['cnpj_basico']: (x['lat'], x['geo_precisao']) for x in
+           server.q_all("SELECT cnpj_basico, lat, geo_precisao FROM prospects")}
+    assert geo['11111111'] == (-20.85, 'rua')         # não tinha: ganhou
+    assert geo['22222222'] == (-20.86, 'endereco')    # cidade → número: melhorou
+    assert geo['33333333'] == (-20.1, 'endereco')     # Google no número não é trocado por CEP
+    assert geo['44444444'] == (-20.2, 'manual')       # corrigida à mão nunca muda

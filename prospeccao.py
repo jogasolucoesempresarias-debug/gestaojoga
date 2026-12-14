@@ -454,8 +454,11 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
         arq = request.files.get('arquivo')
         if not arq:
             raise ErroApi('Envie o arquivo prospects_es_AAAA-MM.csv.gz')
+        conteudo = arq.read()
+        if core.eh_arquivo_coordenadas(conteudo):
+            return _importar_coordenadas(conteudo)
         try:
-            base_mes, linhas = core.ler_importacao(arq.read())
+            base_mes, linhas = core.ler_importacao(conteudo)
         except core.ErroImportacao as e:
             raise ErroApi(str(e))
         cols = ['cnpj_basico'] + CAMPOS_RECEITA
@@ -489,6 +492,26 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
                         {'base_mes': base_mes, 'linhas': len(linhas), 'inseridos': inseridos, 'sairam': sairam})
         return jsonify({'ok': True, 'base_mes': base_mes, 'linhas': len(linhas), 'inseridos': inseridos,
                         'atualizados': len(linhas) - inseridos, 'sairam': sairam})
+
+    def _importar_coordenadas(conteudo):
+        """Coordenadas vindas de fora (CNEFE/IBGE): só melhora, nunca piora a precisão atual."""
+        try:
+            fonte, linhas = core.ler_coordenadas(conteudo)
+        except core.ErroImportacao as e:
+            raise ErroApi(str(e))
+        rank = "CASE {} " + ' '.join(f"WHEN '{k}' THEN {v}" for k, v in core.PRECISAO_RANK.items()) + " ELSE 0 END"
+        with h.db() as conn, conn.cursor() as cur:
+            res = execute_values(cur, f"""
+                UPDATE prospects p SET lat = v.lat, lng = v.lng, geo_precisao = v.prec, geo_em = NOW()
+                FROM (VALUES %s) AS v(cnpj_basico, lat, lng, prec)
+                WHERE p.cnpj_basico = v.cnpj_basico
+                  AND {rank.format('v.prec')} > {rank.format('p.geo_precisao')}
+                RETURNING p.id""", linhas, page_size=2000, fetch=True)
+            atualizadas = len(res)
+            h.registrar(cur, 'importar', 'prospects_coordenadas', None,
+                        {'fonte': fonte, 'linhas': len(linhas), 'atualizadas': atualizadas})
+        return jsonify({'ok': True, 'coordenadas': True, 'fonte': fonte, 'linhas': len(linhas),
+                        'atualizadas': atualizadas})
 
     # ── Geocodificação (Google) ───────────────────────────────────────
     def _reservar_geocode(n=1):

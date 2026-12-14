@@ -296,3 +296,43 @@ def ler_importacao(conteudo: bytes):
     if not linhas:
         raise ErroImportacao('Nenhuma empresa válida no arquivo')
     return base_mes, linhas
+
+
+# ── Coordenadas de fora (ex.: CNEFE/IBGE) ──────────────────────────────
+# Precisão em ordem: uma coordenada só substitui outra de precisão menor.
+PRECISAO_RANK = {'manual': 6, 'endereco': 5, 'rua': 4, 'cep': 3, 'bairro': 2, 'municipio': 1}
+
+
+def eh_arquivo_coordenadas(conteudo: bytes) -> bool:
+    if conteudo[:2] == b'\x1f\x8b':
+        try:
+            conteudo = gzip.decompress(conteudo)
+        except OSError:
+            return False
+    return conteudo.lstrip(b'\xef\xbb\xbf')[:12] == b'#coordenadas'
+
+
+def ler_coordenadas(conteudo: bytes):
+    """Arquivo '#coordenadas;FONTE' + 'cnpj_basico;lat;lng;precisao'. Devolve (fonte, linhas)."""
+    if conteudo[:2] == b'\x1f\x8b':
+        conteudo = gzip.decompress(conteudo)
+    leitor = csv.reader(io.StringIO(conteudo.decode('utf-8-sig', errors='replace')), delimiter=';')
+    primeira = next(leitor, [])
+    if not primeira or primeira[0] != '#coordenadas':
+        raise ErroImportacao('Arquivo de coordenadas sem a linha #coordenadas;FONTE')
+    fonte = (primeira + [''])[1][:20] or 'externa'
+    if next(leitor, []) != ['cnpj_basico', 'lat', 'lng', 'precisao']:
+        raise ErroImportacao('Colunas esperadas: cnpj_basico;lat;lng;precisao')
+    linhas = []
+    for r in leitor:
+        if len(r) != 4 or not re.fullmatch(r'\d{8}', r[0]) or r[3] not in PRECISAO_RANK or r[3] == 'manual':
+            continue
+        try:
+            lat, lng = float(r[1]), float(r[2])
+        except ValueError:
+            continue
+        if dentro_do_es(lat, lng):
+            linhas.append((r[0], lat, lng, r[3]))
+    if not linhas:
+        raise ErroImportacao('Nenhuma coordenada válida no arquivo')
+    return fonte, linhas
