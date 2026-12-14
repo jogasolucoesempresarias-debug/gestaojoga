@@ -741,7 +741,8 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
                           + ("" if pode_google else " (peça ao administrador para localizar)"))
         visita = cfg.get('pros_visita_min') or 40
         org = (origem['lat'], origem['lng'])
-        metodo, minutos = 'estimativa', None
+        # sem parada localizada não há o que ordenar (nem chamada ao ORS)
+        metodo, minutos = ('estimativa' if com_geo else 'vazio'), None
         # Tempo real de estrada: matriz do ORS (1 chamada); a ordem é calculada aqui
         if ORS_KEY and com_geo and len(com_geo) + 1 <= core.ORS_MATRIZ_MAX_LOCAIS:
             try:

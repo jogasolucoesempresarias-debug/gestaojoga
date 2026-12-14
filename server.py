@@ -412,7 +412,8 @@ def _checar_origem():
 def _headers_seguranca(resp):
     resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
     resp.headers.setdefault('X-Frame-Options', 'DENY')
-    resp.headers.setdefault('Referrer-Policy', 'same-origin')
+    # só o domínio vai para outros sites (o mapa do OpenStreetMap exige saber de onde vem o pedido)
+    resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
     return resp
 
 

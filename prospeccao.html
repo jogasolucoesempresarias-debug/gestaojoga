@@ -460,8 +460,11 @@ const COR = { A: '#34d399', B: '#38bdf8', C: '#94a3b8', G: '#fb923c' };
 function abrirMapa() {
   if (!MAPA) {
     MAPA = L.map('mapa', { preferCanvas: true }).setView([-20.35, -40.6], 8);
+    // A política do OpenStreetMap exige que o navegador diga de que site vem o pedido (Referer):
+    // manda só o domínio (strict-origin), nunca o caminho da página.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(MAPA);
+      maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(MAPA);
     CAMADA = L.layerGroup().addTo(MAPA);
   }
   setTimeout(() => MAPA.invalidateSize(), 50);
@@ -546,14 +549,17 @@ async function limparRota() {
   ROTA = await api('/api/prospeccao/rota/limpar', { method: 'POST', body: { data: $('r-data').value } }); desenharRota(); carregarResumo();
 }
 async function otimizar(daBase = false) {
+  if (!ROTA || !ROTA.paradas.length) return toast('Adicione empresas na rota primeiro (o “+” na Lista ou no Mapa)', 'err');
   let origem = null;
   if (!daBase) { try { origem = await pegarLocal(); } catch (e) { toast(e.message + ' — usei a base', 'err'); } }
   try {
     toast('Calculando a melhor ordem…');
     const r = await api('/api/prospeccao/rota/otimizar', { method: 'POST', body: { data: $('r-data').value, origem } });
     ROTA = r;
-    desenharRota([(r.metodo === 'ors' ? '✓ Ordem pelo tempo real de estrada (ORS)' : 'Ordem estimada pela distância em linha reta')
-                  + ` · saída: ${r.origem ? r.origem.nome : '—'}`, ...r.avisos]);
+    const como = { ors: '✓ Ordem pelo tempo real de estrada (ORS)',
+                   estimativa: 'Ordem estimada pela distância em linha reta (o ORS não respondeu)',
+                   vazio: 'Nenhuma parada com localização para ordenar' }[r.metodo];
+    desenharRota([`${como} · saída: ${r.origem ? r.origem.nome : '—'}`, ...r.avisos]);
   } catch (e) { toast(e.message, 'err'); }
 }
 async function cheguei(pid) {
