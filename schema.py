@@ -173,6 +173,110 @@ TABELAS = [
         detalhe     JSONB,
         criado_em   TIMESTAMP DEFAULT NOW()
     )""",
+
+    # ── Prospecção: empresas-alvo (base da Receita) + funil comercial ──
+    # Uma linha por empresa (raiz do CNPJ). Os campos "da Receita" são reescritos a cada importação
+    # mensal; os campos do funil/qualificação são nossos e nunca são tocados pela importação.
+    """
+    CREATE TABLE IF NOT EXISTS prospects (
+        id               SERIAL PRIMARY KEY,
+        cnpj_basico      VARCHAR(8) UNIQUE NOT NULL,
+        cnpj             VARCHAR(14),
+        razao_social     VARCHAR(255),
+        nome_fantasia    VARCHAR(255),
+        setor            VARCHAR(40),
+        cnae             VARCHAR(7),
+        cnae_descricao   VARCHAR(255),
+        municipio        VARCHAR(80),
+        municipios_es    TEXT,
+        bairro           VARCHAR(120),
+        endereco         VARCHAR(400),
+        cep              VARCHAR(8),
+        telefone1        VARCHAR(30),
+        telefone2        VARCHAR(30),
+        email            VARCHAR(255),
+        porte            VARCHAR(20),
+        simples          BOOLEAN,
+        capital_social   NUMERIC(16,2),
+        estab_brasil     INTEGER,
+        estab_es         INTEGER,
+        uf_matriz        VARCHAR(2),
+        atacado_sec      BOOLEAN,
+        abertura         DATE,
+        nota             INTEGER,
+        faixa            CHAR(1),
+        base_mes         VARCHAR(7),
+        novo_em          VARCHAR(7),
+        ativo_receita    BOOLEAN DEFAULT true,
+        lat              DOUBLE PRECISION,
+        lng              DOUBLE PRECISION,
+        geo_precisao     VARCHAR(12),
+        geo_em           TIMESTAMP,
+        status           VARCHAR(20) NOT NULL DEFAULT 'novo' CHECK (status IN
+                         ('novo','contatado','visita_marcada','visitado','proposta','cliente','descartado')),
+        status_em        TIMESTAMP,
+        motivo_descarte  VARCHAR(255),
+        proximo_em       DATE,
+        proximo_passo    VARCHAR(255),
+        contato_nome     VARCHAR(120),
+        contato_cargo    VARCHAR(80),
+        contato_telefone VARCHAR(30),
+        contato_email    VARCHAR(255),
+        erp              VARCHAR(60),
+        qtd_vendedores   INTEGER,
+        qtd_skus         INTEGER,
+        dor              TEXT,
+        observacoes      TEXT,
+        ultimo_contato_em TIMESTAMP,
+        cliente_em       DATE,
+        contato_id       INTEGER REFERENCES contatos(id) ON DELETE SET NULL,
+        criado_em        TIMESTAMP DEFAULT NOW(),
+        atualizado_em    TIMESTAMP DEFAULT NOW()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_pros_faixa ON prospects(faixa)",
+    "CREATE INDEX IF NOT EXISTS ix_pros_status ON prospects(status)",
+    "CREATE INDEX IF NOT EXISTS ix_pros_municipio ON prospects(municipio)",
+    "CREATE INDEX IF NOT EXISTS ix_pros_proximo ON prospects(proximo_em)",
+    "CREATE INDEX IF NOT EXISTS ix_pros_geo ON prospects(lat, lng)",
+
+    # Histórico de contatos com a empresa (ligação, WhatsApp, e-mail, visita/check-in, nota)
+    """
+    CREATE TABLE IF NOT EXISTS prospect_interacoes (
+        id          SERIAL PRIMARY KEY,
+        prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+        usuario_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+        tipo        VARCHAR(12) NOT NULL CHECK (tipo IN ('ligacao','whatsapp','email','visita','nota')),
+        resultado   VARCHAR(40),
+        nota        TEXT,
+        lat         DOUBLE PRECISION,
+        lng         DOUBLE PRECISION,
+        client_uuid VARCHAR(40) UNIQUE,
+        criado_em   TIMESTAMP DEFAULT NOW()
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_pint_prospect ON prospect_interacoes(prospect_id, criado_em DESC)",
+    "CREATE INDEX IF NOT EXISTS ix_pint_criado ON prospect_interacoes(criado_em)",
+
+    # Rota de visitas: paradas de um usuário num dia, na ordem combinada
+    """
+    CREATE TABLE IF NOT EXISTS rota_paradas (
+        id          SERIAL PRIMARY KEY,
+        usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+        data        DATE NOT NULL,
+        prospect_id INTEGER NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+        ordem       INTEGER NOT NULL DEFAULT 0,
+        eta_min     INTEGER,
+        visitado_em TIMESTAMP,
+        criado_em   TIMESTAMP DEFAULT NOW(),
+        UNIQUE (usuario_id, data, prospect_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS ix_rota_dia ON rota_paradas(usuario_id, data, ordem)",
+
+    # Consumo de geocodificação do Google por mês (teto em parametros.pros_geocode_limite)
+    """
+    CREATE TABLE IF NOT EXISTS geocode_uso (
+        mes VARCHAR(7) PRIMARY KEY,
+        qtd INTEGER NOT NULL DEFAULT 0
+    )""",
 ]
 
 # (tabela, coluna, definição) — só roda o ALTER se a coluna não existir
@@ -186,6 +290,14 @@ COLUNAS = [
     ('parametros', 'recorrencia_auto_desde', 'DATE'),
     # Simples Nacional: base do DAS por competência (padrão) ou por caixa
     ('parametros', 'simples_base', "VARCHAR(12) DEFAULT 'competencia'"),
+    # Prospecção: mensagem do WhatsApp, ponto de partida das rotas, tempo de visita, teto do Google
+    ('parametros', 'pros_msg_whatsapp', 'TEXT'),
+    ('parametros', 'pros_origem_nome', 'VARCHAR(200)'),
+    ('parametros', 'pros_origem_lat', 'DOUBLE PRECISION'),
+    ('parametros', 'pros_origem_lng', 'DOUBLE PRECISION'),
+    ('parametros', 'pros_visita_min', 'INTEGER DEFAULT 40'),
+    ('parametros', 'pros_inicio', "VARCHAR(5) DEFAULT '08:30'"),
+    ('parametros', 'pros_geocode_limite', 'INTEGER DEFAULT 5000'),
 ]
 
 INDICES_POS = [

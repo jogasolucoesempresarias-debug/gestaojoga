@@ -19,6 +19,8 @@ os.environ['DB_NAME'] = BANCO_TESTE
 os.environ['COOKIE_SECURE'] = '0'
 os.environ['SECRET_KEY'] = 'teste'
 os.environ.pop('OPENAI_API_KEY', None)  # agente em modo mock, sem custo
+os.environ['GOOGLE_MAPS_API_KEY'] = ''  # prospecção sem chamadas externas nos testes
+os.environ['ORS_API_KEY'] = ''
 
 EMAIL = 'teste@local.test'
 SENHA = 'senha-de-teste-123'
@@ -54,7 +56,8 @@ def server():
 def limpar(server):
     server.execute("""
         TRUNCATE lancamentos, parcelas, contratos, contrato_pulos, transferencias,
-                 historico, orcamentos, contatos, contas RESTART IDENTITY CASCADE
+                 historico, orcamentos, contatos, contas,
+                 prospects, prospect_interacoes, rota_paradas, geocode_uso RESTART IDENTITY CASCADE
     """)
     server.execute("INSERT INTO contas (nome, saldo_inicial) VALUES ('Caixa', 0)")
     server.execute("""

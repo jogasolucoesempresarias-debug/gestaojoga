@@ -17,19 +17,22 @@ import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool
 from psycopg2.extras import RealDictCursor, Json
 from flask import (
-    Flask, jsonify, send_from_directory, request, session, redirect, Response, has_request_context
+    Flask, Request, current_app, jsonify, send_from_directory, request, session, redirect, Response,
+    has_request_context
 )
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash, check_password_hash
 from dotenv import load_dotenv
 
 import comercial_agente
+import prospeccao
 import schema
 
 load_dotenv()
@@ -38,7 +41,18 @@ log = logging.getLogger('gestao-joga')
 
 DEV = bool(os.getenv('DEV')) or os.getenv('FLASK_ENV') == 'development'
 
+
+class _Requisicao(Request):
+    """Limite de upload de 2 MB, exceto a importação da base de prospecção (arquivo de ~3 MB)."""
+    @property
+    def max_content_length(self):
+        if self.path == '/api/prospeccao/importar':
+            return 25 * 1024 * 1024
+        return current_app.config['MAX_CONTENT_LENGTH']
+
+
 app = Flask(__name__, static_folder=None)
+app.request_class = _Requisicao
 
 _secret = os.getenv('SECRET_KEY', '').strip()
 if not _secret:
@@ -462,6 +476,7 @@ PAGINAS = {
     '/recorrencias': 'recorrencias.html',
     '/impostos':     'impostos.html',
     '/comercial':    'comercial.html',
+    '/prospeccao':   'prospeccao.html',
     '/cadastros':    'cadastros.html',
 }
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1728,6 +1743,15 @@ def export_csv():
         buf.getvalue(), mimetype='text/csv',
         headers={'Content-Disposition': 'attachment; filename=lancamentos_gestao_joga.csv'}
     )
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Prospecção (painel de visitas) — rotas em prospeccao.py
+# ══════════════════════════════════════════════════════════════════════
+prospeccao.registrar(app, SimpleNamespace(
+    db=db, q_all=q_all, q_one=q_one, scalar=scalar, execute=execute, login_required=login_required,
+    corpo=corpo, ErroApi=ErroApi, registrar=registrar, parse_date=parse_date, int_faixa=_int_faixa,
+))
 
 
 # ══════════════════════════════════════════════════════════════════════

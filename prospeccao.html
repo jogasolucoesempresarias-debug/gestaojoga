@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Gestão JOGA — Prospecção</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e17">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2338bdf8'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  /* ── Prospecção: celular primeiro ── */
+  .pros-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .pros-tabs button { flex: 0 0 auto; padding: 10px 14px; background: none; border: none; color: var(--text-dim);
+    font: 600 0.88rem 'DM Sans', sans-serif; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .pros-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .pros-tabs .ico { margin-right: 6px; }
+  .sec { display: none; }
+  .sec.on { display: block; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .kpis .card { padding: 12px 14px; cursor: pointer; }
+  .kpis .value { font-size: 1.4rem; }
+  .linha-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    margin-bottom: 8px; display: flex; gap: 10px; align-items: flex-start; }
+  .item .corpo { flex: 1; min-width: 0; cursor: pointer; }
+  .item .nome { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .sub { color: var(--text-dim); font-size: 0.78rem; margin-top: 3px; }
+  .item .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
+  .item .lado { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .ic { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text); display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem;
+    cursor: pointer; text-decoration: none; }
+  .ic.on { border-color: var(--green); color: var(--green); }
+  .fx { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px;
+    border-radius: 6px; font: 700 0.75rem 'JetBrains Mono', monospace; padding: 0 5px; }
+  .fx.A { background: rgba(52,211,153,0.15); color: var(--green); }
+  .fx.B { background: rgba(56,189,248,0.15); color: var(--accent); }
+  .fx.C { background: rgba(148,163,184,0.15); color: var(--text-dim); }
+  .fx.G { background: rgba(251,146,60,0.15); color: var(--orange); }
+  .st { padding: 2px 8px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; background: rgba(148,163,184,0.12); color: var(--text-dim); }
+  .st.contatado, .st.visita_marcada { background: rgba(56,189,248,0.12); color: var(--accent); }
+  .st.visitado, .st.proposta { background: rgba(129,140,248,0.15); color: var(--accent2); }
+  .st.cliente { background: rgba(52,211,153,0.15); color: var(--green); }
+  .st.descartado { background: rgba(248,113,113,0.12); color: var(--red); }
+  .ret { font-size: 0.72rem; font-weight: 600; color: var(--yellow); }
+  .ret.atrasado { color: var(--red); }
+  .chipbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .chip.on { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.08); }
+  .busca { display: flex; gap: 8px; margin-bottom: 10px; }
+  .busca input { flex: 1; padding: 11px 12px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text); font: 0.92rem 'DM Sans', sans-serif; }
+  .filtros2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .filtros2 select { padding: 9px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 9px;
+    color: var(--text); font: 0.85rem 'DM Sans', sans-serif; width: 100%; }
+  .contagem { color: var(--text-dim); font-size: 0.8rem; margin: 4px 0 10px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  #mapa { height: calc(100vh - 230px); min-height: 380px; border-radius: 14px; border: 1px solid var(--border); }
+  .leaflet-popup-content { font-family: 'DM Sans', sans-serif; }
+  .leaflet-popup-content .btn { margin-top: 6px; }
+  .parada { border-left: 3px solid var(--accent); }
+  .parada.feita { opacity: 0.6; border-left-color: var(--green); }
+  .ordem-n { font: 700 0.85rem 'JetBrains Mono', monospace; color: var(--accent); min-width: 24px; }
+  #mapa .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9); }
+  .eta { font: 600 0.78rem 'JetBrains Mono', monospace; color: var(--text); }
+  .acoes-parada { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .acoes-parada .btn { padding: 7px 10px; font-size: 0.78rem; }
+  .ficha .bloco { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .ficha h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); margin-bottom: 10px; }
+  .tel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tel .n { font-family: 'JetBrains Mono', monospace; flex: 1; min-width: 130px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .seg button { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface2);
+    color: var(--text-dim); font: 600 0.82rem 'DM Sans', sans-serif; cursor: pointer; }
+  .seg button.on { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.08); }
+  .hist { font-size: 0.82rem; padding: 8px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 8px; }
+  .hist .q { color: var(--text-dim); font-size: 0.72rem; }
+  .hist .x { margin-left: auto; color: var(--text-dim); cursor: pointer; background: none; border: none; font-size: 1rem; }
+  .dados { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.82rem; }
+  .dados dt { color: var(--text-dim); }
+  details summary { cursor: pointer; font-weight: 600; color: var(--text-dim); font-size: 0.82rem; margin: 6px 0; }
+  .fila { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.35); color: var(--yellow);
+    padding: 8px 12px; border-radius: 10px; font-size: 0.8rem; margin-bottom: 12px; display: none; }
+  .tabela-mini { width: 100%; font-size: 0.82rem; }
+  .tabela-mini th, .tabela-mini td { padding: 7px 8px; }
+  .barra { height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; margin-top: 4px; }
+  .barra > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+
+  @media (max-width: 700px) {
+    body.pros .sidebar { display: none; }
+    body.pros .main { margin-left: 0; padding: 14px 12px 86px; }
+    body.pros .page-head h1 { font-size: 1.25rem; }
+    .pros-tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; margin: 0; background: var(--surface);
+      border-top: 1px solid var(--border); border-bottom: none; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); justify-content: space-around; }
+    .pros-tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px;
+      font-size: 0.68rem; border-bottom: none; border-top: 2px solid transparent; margin: 0; }
+    .pros-tabs button.active { border-top-color: var(--accent); }
+    .pros-tabs .ico { margin: 0; font-size: 1.15rem; }
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .filtros2 { grid-template-columns: 1fr 1fr; }
+    .modal-bg { padding: 0; }
+    .modal-bg .modal { max-width: none; min-height: 100vh; border-radius: 0; padding: 18px 14px 40px; }
+    #mapa { height: calc(100vh - 250px); }
+    #toast { left: 12px; right: 12px; bottom: 86px; max-width: none; }
+  }
+</style>
+</head>
+<body class="pros">
+<main class="main">
+  <div class="page-head">
+    <div><h1>Prospecção</h1><div class="sub" id="sub-base">Carregando…</div></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="abrirAjustes()" title="Base e ajustes">⚙ Base</button>
+    </div>
+  </div>
+
+  <div class="fila" id="fila-aviso"></div>
+
+  <nav class="pros-tabs" id="tabs">
+    <button data-sec="hoje" class="active"><span class="ico">☀</span>Hoje</button>
+    <button data-sec="lista"><span class="ico">☰</span>Lista</button>
+    <button data-sec="mapa"><span class="ico">⌖</span>Mapa</button>
+    <button data-sec="rota"><span class="ico">➜</span>Rota <span id="tab-rota-n"></span></button>
+    <button data-sec="numeros"><span class="ico">▦</span>Números</button>
+  </nav>
+
+  <!-- HOJE -->
+  <section class="sec on" id="sec-hoje">
+    <div class="kpis">
+      <div class="card kpi" onclick="irRetornos()"><div class="label">Retornos hoje</div><div class="value" id="k-hoje">—</div></div>
+      <div class="card kpi" onclick="irRetornos()"><div class="label">Atrasados</div><div class="value neg" id="k-atras">—</div></div>
+      <div class="card kpi" onclick="mostrar('rota')"><div class="label">Rota de hoje</div><div class="value" id="k-rota">—</div></div>
+      <div class="card kpi"><div class="label">Semana</div><div class="value" id="k-semana" style="font-size:1rem">—</div></div>
+    </div>
+    <div class="linha-acoes">
+      <button class="btn btn-primary" onclick="pertoDeMim()">⌖ Perto de mim</button>
+      <button class="btn" onclick="irNovosA()">★ Faixa A sem contato</button>
+      <button class="btn" onclick="mostrar('rota')">➜ Rota de hoje</button>
+    </div>
+    <div class="section-title" style="margin-top:6px">Retornos para hoje e atrasados</div>
+    <div id="lista-retornos"><div class="empty">Carregando…</div></div>
+  </section>
+
+  <!-- LISTA -->
+  <section class="sec" id="sec-lista">
+    <div class="busca">
+      <input id="f-q" type="search" placeholder="Nome, bairro ou CNPJ" autocomplete="off">
+      <button class="btn" onclick="pertoDeMim()" title="Perto de mim">⌖</button>
+    </div>
+    <div class="chipbar" id="chips-faixa"></div>
+    <div class="filtros2">
+      <select id="f-status"><option value="">Status: todos</option></select>
+      <select id="f-setor"><option value="">Setor: todos</option></select>
+      <select id="f-municipio"><option value="">Município: todos</option></select>
+    </div>
+    <div class="chipbar">
+      <span class="chip" id="c-retorno" onclick="toggleChip('retorno')">Retorno até hoje</span>
+      <span class="chip" id="c-nunca" onclick="toggleChip('nunca')">Nunca contatado</span>
+      <span class="chip" id="c-perto" onclick="toggleChip('perto')" style="display:none"></span>
+      <select id="f-ordem" class="chip" style="padding:5px 8px">
+        <option value="">Ordem: nota</option><option value="distancia">Distância</option>
+        <option value="retorno">Retorno</option><option value="recente">Último contato</option><option value="nome">Nome</option>
+      </select>
+    </div>
+    <div class="contagem"><span id="l-total">—</span><a class="link" id="l-export" href="#" style="color:var(--accent)">⇩ Exportar telefones (CSV)</a></div>
+    <div id="lista"></div>
+    <div style="text-align:center;margin:12px 0"><button class="btn" id="l-mais" onclick="carregarLista(true)" style="display:none">Carregar mais</button></div>
+  </section>
+
+  <!-- MAPA -->
+  <section class="sec" id="sec-mapa">
+    <div class="contagem"><span id="m-info">Usa os mesmos filtros da Lista.</span>
+      <span><button class="btn btn-sm" onclick="pertoDeMim('mapa')">⌖ Onde estou</button></span></div>
+    <div id="mapa"></div>
+  </section>
+
+  <!-- ROTA -->
+  <section class="sec" id="sec-rota">
+    <div class="linha-acoes" style="align-items:flex-end">
+      <div class="field" style="margin:0"><label>Dia</label><input type="date" id="r-data"></div>
+      <button class="btn btn-primary" onclick="otimizar()">⚡ Melhor ordem (da minha localização)</button>
+      <button class="btn btn-sm btn-ghost" onclick="otimizar(true)">a partir da base</button>
+    </div>
+    <div id="r-avisos"></div>
+    <div id="r-maps" class="linha-acoes"></div>
+    <div id="r-lista"><div class="empty">Carregando…</div></div>
+    <div class="linha-acoes" style="margin-top:12px">
+      <button class="btn btn-sm" onclick="mostrar('lista')">+ Adicionar empresas</button>
+      <button class="btn btn-sm btn-danger" onclick="limparRota()">Limpar o dia</button>
+    </div>
+  </section>
+
+  <!-- NÚMEROS -->
+  <section class="sec" id="sec-numeros"><div id="n-corpo"><div class="empty">Carregando…</div></div></section>
+</main>
+
+<!-- Ficha da empresa -->
+<div class="modal-bg" id="mFicha">
+  <div class="modal ficha" style="max-width:640px">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <div style="min-width:0"><h2 id="fi-nome" style="margin-bottom:4px">—</h2><div class="muted" id="fi-sub" style="font-size:0.82rem"></div></div>
+      <button class="ic" onclick="fecharFicha()">✕</button>
+    </div>
+    <div id="fi-corpo"></div>
+  </div>
+</div>
+
+<!-- Ajustes / base -->
+<div class="modal-bg" id="mAjustes">
+  <div class="modal" style="max-width:600px">
+    <div style="display:flex;justify-content:space-between"><h2>Base e ajustes</h2><button class="ic" onclick="closeModal('mAjustes')">✕</button></div>
+    <div class="section-title" style="margin-top:0">1. Base de empresas</div>
+    <div class="info-box" id="aj-base">—</div>
+    <div class="field"><label>Arquivo prospects_es_AAAA-MM.csv.gz</label><input type="file" id="aj-arquivo" accept=".gz,.csv"></div>
+    <button class="btn" onclick="importar()">Importar / atualizar base</button>
+    <div class="section-title">2. Localização dos endereços (Google)</div>
+    <div class="info-box" id="aj-geo">—</div>
+    <div class="row2">
+      <div class="field"><label>Faixas</label>
+        <div class="seg" id="aj-geo-faixas"><button class="on" data-f="A">A</button><button data-f="B">B</button><button data-f="C">C</button><button data-f="G">G</button></div></div>
+      <div class="field"><label>Quantas agora</label><input type="number" id="aj-geo-qtd" value="500" min="1" max="5000"></div>
+    </div>
+    <button class="btn" onclick="geocodificar()">Localizar endereços</button>
+    <div class="section-title">3. Ajustes</div>
+    <div class="field"><label>Mensagem do WhatsApp — use {empresa} e {cidade}</label><textarea id="aj-msg" rows="5"></textarea></div>
+    <div class="field"><label>Ponto de partida padrão (endereço)</label><input id="aj-origem" placeholder="Rua, nº, bairro, cidade - ES"><div class="hint" id="aj-origem-hint"></div></div>
+    <div class="row3">
+      <div class="field"><label>Saída</label><input type="time" id="aj-inicio"></div>
+      <div class="field"><label>Min. por visita</label><input type="number" id="aj-visita" min="5" max="240"></div>
+      <div class="field"><label>Teto Google/mês</label><input type="number" id="aj-teto" min="0" max="40000"></div>
+    </div>
+    <div class="hint muted" id="aj-servicos" style="font-size:0.78rem;margin-bottom:10px"></div>
+    <div class="modal-actions"><button class="btn btn-primary" onclick="salvarAjustes()">Salvar ajustes</button></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/app.js"></script>
+<script>
+renderShell('/prospeccao');
+
+const STATUS = { novo: 'Novo', contatado: 'Contatado', visita_marcada: 'Visita marcada', visitado: 'Visitado',
+                 proposta: 'Proposta', cliente: 'Cliente', descartado: 'Descartado' };
+const TIPOS = { ligacao: '☎ Ligação', whatsapp: '✆ WhatsApp', email: '✉ E-mail', visita: '⌂ Visita', nota: '✎ Nota' };
+const RESULTADOS = ['Atendeu', 'Não atendeu', 'Pediu retorno', 'Interessado', 'Agendou visita', 'Enviou proposta',
+                    'Sem interesse', 'Número errado', 'Falei com o decisor'];
+const ERPS = ['Winthor', 'Sankhya', 'TOTVS Protheus', 'TOTVS RM', 'Athenas', 'Bling', 'Omie', 'Tiny', 'SAP',
+              'Senior', 'Linx', 'Sistema próprio', 'Planilha', 'Outro', 'Não sabe'];
+const F = { q: '', faixa: new Set(['A']), status: '', setor: '', municipio: '', retorno: false, nunca: false,
+            perto: null, raio: 5, ordem: '' };
+let LISTA = [], OFFSET = 0, RESUMO = {}, ROTA = null, FICHA = null, MAPA = null, CAMADA = null, EU = null, MEU_PONTO = null;
+
+// ── utilidades ─────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const nomeDe = p => (p.nome_fantasia || '').trim() || p.razao_social || '—';
+const fx = f => f ? `<span class="fx ${f}">${f}</span>` : '';
+const st = s => `<span class="st ${s}">${STATUS[s] || s}</span>`;
+function ret(p) {
+  if (!p.proximo_em || ['cliente', 'descartado'].includes(p.status)) return '';
+  const atras = p.proximo_em < hoje();
+  return `<span class="ret ${atras ? 'atrasado' : ''}">↻ ${p.proximo_em === hoje() ? 'hoje' : fmtDate(p.proximo_em)}</span>`;
+}
+function km(v) { return v == null ? '' : `<span class="muted" style="font-size:0.75rem">${v < 1 ? Math.round(v * 1000) + ' m' : v.toFixed(1).replace('.', ',') + ' km'}</span>`; }
+function hhmm(inicio, min) {
+  if (min == null) return '';
+  const [h, m] = (inicio || '08:30').split(':').map(Number);
+  const t = h * 60 + m + min;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+function pegarLocal() {
+  return new Promise((ok, falha) => {
+    if (!navigator.geolocation) return falha(new Error('Este aparelho não informa a localização'));
+    navigator.geolocation.getCurrentPosition(
+      p => { MEU_PONTO = { lat: p.coords.latitude, lng: p.coords.longitude }; ok(MEU_PONTO); },
+      e => falha(new Error(e.code === 1 ? 'Permita a localização para o site no navegador' : 'Não consegui a localização agora')),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+}
+function uuid() { return (crypto.randomUUID && crypto.randomUUID()) || (Date.now() + '-' + Math.random().toString(16).slice(2)); }
+function agoraLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 19); }
+
+// ── abas ───────────────────────────────────────────────────────────
+function mostrar(sec) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+  document.querySelectorAll('.sec').forEach(s => s.classList.toggle('on', s.id === 'sec-' + sec));
+  if (sec === 'lista' && !LISTA.length) carregarLista();
+  if (sec === 'mapa') abrirMapa();
+  if (sec === 'rota') carregarRota();
+  if (sec === 'numeros') carregarNumeros();
+  if (sec === 'hoje') carregarHoje();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => mostrar(b.dataset.sec));
+
+// ── fila sem sinal ─────────────────────────────────────────────────
+function fila() { try { return JSON.parse(localStorage.getItem('pros_fila') || '[]'); } catch { return []; } }
+function salvarFila(f) { localStorage.setItem('pros_fila', JSON.stringify(f)); avisoFila(); }
+function avisoFila() {
+  const n = fila().length, el = $('fila-aviso');
+  el.style.display = n ? 'block' : 'none';
+  el.textContent = `⚠ ${n} registro(s) guardado(s) no celular, sem sinal. Vão sozinhos quando a internet voltar.`;
+}
+async function enviarFila() {
+  const f = fila(); if (!f.length) return;
+  const resta = [];
+  for (const item of f) {
+    try { await api(`/api/prospeccao/prospects/${item.pid}/interacoes`, { method: 'POST', body: item.body }); }
+    catch (e) { if (e instanceof TypeError) resta.push(item); }   // erro de validação: descarta
+  }
+  salvarFila(resta);
+  if (f.length !== resta.length) { toast(`${f.length - resta.length} registro(s) enviado(s)`); carregarResumo(); }
+}
+async function registrarInteracao(pid, body) {
+  body = { ...body, client_uuid: uuid(), quando: agoraLocal() };
+  try { return await api(`/api/prospeccao/prospects/${pid}/interacoes`, { method: 'POST', body }); }
+  catch (e) {
+    if (e instanceof TypeError || !navigator.onLine) {
+      salvarFila([...fila(), { pid, body }]);
+      toast('Sem sinal: guardei no celular e envio quando voltar', 'err');
+      return { offline: true };
+    }
+    throw e;
+  }
+}
+window.addEventListener('online', enviarFila);
+setInterval(enviarFila, 60000);
+
+// ── resumo / hoje ──────────────────────────────────────────────────
+async function carregarResumo() {
+  const r = RESUMO = await api('/api/prospeccao/resumo');
+  $('sub-base').textContent = r.total
+    ? `${r.total.toLocaleString('pt-BR')} empresas · base da Receita ${r.base_mes || '—'} · ${r.a_novos.toLocaleString('pt-BR')} da faixa A sem contato`
+    : 'Base vazia — importe o arquivo em ⚙ Base';
+  $('k-hoje').textContent = r.retorno_hoje; $('k-atras').textContent = r.retorno_atrasado;
+  $('k-rota').textContent = r.rota_hoje;
+  $('k-semana').textContent = `${r.semana.contatos} contatos · ${r.semana.visitas} visitas`;
+  $('tab-rota-n').textContent = r.rota_hoje ? `(${r.rota_hoje})` : '';
+  return r;
+}
+async function carregarHoje() {
+  await carregarResumo().catch(e => toast(e.message, 'err'));
+  const j = await api('/api/prospeccao/prospects?retorno=hoje&ordem=retorno&limite=100');
+  $('lista-retornos').innerHTML = j.rows.length ? j.rows.map(itemHtml).join('')
+    : '<div class="empty">Nenhum retorno marcado para hoje. Bom dia para prospectar a faixa A. ★</div>';
+}
+function irRetornos() { resetFiltros(); F.retorno = true; F.faixa = new Set(); F.ordem = 'retorno'; sincronizarFiltros(); mostrar('lista'); carregarLista(); }
+function irNovosA() { resetFiltros(); F.nunca = true; sincronizarFiltros(); mostrar('lista'); carregarLista(); }
+
+// ── lista ──────────────────────────────────────────────────────────
+function itemHtml(p) {
+  const tel = p.telefone1 ? `<a class="ic" href="tel:${p.telefone1.replace(/\D/g, '')}" onclick="event.stopPropagation()" title="Ligar">☎</a>` : '';
+  return `<div class="item" id="it-${p.id}">
+    <div class="corpo" onclick="abrirFicha(${p.id})">
+      <div class="nome">${fx(p.faixa)} ${escapeHtml(nomeDe(p))}</div>
+      <div class="sub">${escapeHtml(p.setor || '')} · ${escapeHtml(p.municipio || '')}${p.bairro ? ' · ' + escapeHtml(p.bairro) : ''}</div>
+      <div class="meta">${st(p.status)} ${ret(p)} ${km(p.distancia_km)}
+        ${p.proximo_passo && p.status !== 'cliente' ? `<span class="muted" style="font-size:0.75rem">${escapeHtml(p.proximo_passo)}</span>` : ''}</div>
+    </div>
+    <div class="lado">${tel}
+      <button class="ic ${p.na_rota_hoje ? 'on' : ''}" title="Rota de hoje" onclick="alternarRota(${p.id}, this)">${p.na_rota_hoje ? '✓' : '+'}</button>
+    </div></div>`;
+}
+function qs(extra = {}) {
+  const p = new URLSearchParams();
+  if (F.q) p.set('q', F.q);
+  if (F.faixa.size) p.set('faixa', [...F.faixa].join(','));
+  if (F.status) p.set('status', F.status);
+  if (F.setor) p.set('setor', F.setor);
+  if (F.municipio) p.set('municipio', F.municipio);
+  if (F.retorno) p.set('retorno', 'hoje');
+  if (F.nunca) p.set('nunca', '1');
+  if (F.perto) { p.set('perto', `${F.perto.lat},${F.perto.lng}`); p.set('raio', F.raio); }
+  if (F.ordem) p.set('ordem', F.ordem);
+  Object.entries(extra).forEach(([k, v]) => p.set(k, v));
+  return p.toString();
+}
+async function carregarLista(mais = false) {
+  if (!mais) { OFFSET = 0; LISTA = []; $('lista').innerHTML = '<div class="empty">Carregando…</div>'; }
+  try {
+    const j = await api('/api/prospeccao/prospects?' + qs({ limite: 50, offset: OFFSET }));
+    LISTA = LISTA.concat(j.rows); OFFSET += j.rows.length;
+    $('lista').innerHTML = LISTA.length ? LISTA.map(itemHtml).join('') : '<div class="empty">Nada com esses filtros.</div>';
+    $('l-total').textContent = `${j.total.toLocaleString('pt-BR')} empresa(s)`;
+    $('l-mais').style.display = OFFSET < j.total ? 'inline-flex' : 'none';
+    $('l-export').href = '/api/prospeccao/export.csv?' + qs();
+  } catch (e) { $('lista').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+}
+function resetFiltros() {
+  Object.assign(F, { q: '', faixa: new Set(['A']), status: '', setor: '', municipio: '', retorno: false, nunca: false, perto: null, ordem: '' });
+}
+function sincronizarFiltros() {
+  $('f-q').value = F.q; $('f-status').value = F.status; $('f-setor').value = F.setor;
+  $('f-municipio').value = F.municipio; $('f-ordem').value = F.ordem;
+  $('c-retorno').classList.toggle('on', F.retorno); $('c-nunca').classList.toggle('on', F.nunca);
+  const cp = $('c-perto'); cp.style.display = F.perto ? 'inline-flex' : 'none';
+  cp.classList.toggle('on', !!F.perto); cp.textContent = F.perto ? `⌖ até ${F.raio} km ✕` : '';
+  document.querySelectorAll('#chips-faixa .chip[data-f]').forEach(c => c.classList.toggle('on', F.faixa.has(c.dataset.f)));
+}
+function toggleChip(nome) {
+  if (nome === 'perto') { F.perto = null; if (F.ordem === 'distancia') F.ordem = ''; }
+  else F[nome] = !F[nome];
+  sincronizarFiltros(); recarregarFiltrado();
+}
+function recarregarFiltrado() {
+  carregarLista();
+  if (MAPA && $('sec-mapa').classList.contains('on')) carregarMapa();
+}
+let _tmrBusca;
+$('f-q').addEventListener('input', e => { clearTimeout(_tmrBusca); _tmrBusca = setTimeout(() => { F.q = e.target.value.trim(); recarregarFiltrado(); }, 350); });
+['status', 'setor', 'municipio', 'ordem'].forEach(n => $('f-' + n).addEventListener('change', e => { F[n] = e.target.value; recarregarFiltrado(); }));
+
+async function carregarFiltros() {
+  const j = await api('/api/prospeccao/filtros');
+  $('f-status').innerHTML = '<option value="">Status: todos</option>' + j.status.map(s => `<option value="${s.v}">${s.rotulo}</option>`).join('');
+  $('f-setor').innerHTML = '<option value="">Setor: todos</option>' + j.setores.map(s => `<option value="${escapeHtml(s.v)}">${escapeHtml(s.v)} (${s.n})</option>`).join('');
+  $('f-municipio').innerHTML = '<option value="">Município: todos</option>' + j.municipios.map(s => `<option value="${escapeHtml(s.v)}">${escapeHtml(s.v)} (${s.n})</option>`).join('');
+  $('chips-faixa').innerHTML = '<span class="muted" style="font-size:0.78rem">Faixa:</span>' +
+    ['A', 'B', 'C', 'G'].map(f => `<span class="chip" data-f="${f}">${f}</span>`).join('');
+  document.querySelectorAll('#chips-faixa .chip[data-f]').forEach(c => c.onclick = () => {
+    F.faixa.has(c.dataset.f) ? F.faixa.delete(c.dataset.f) : F.faixa.add(c.dataset.f);
+    sincronizarFiltros(); recarregarFiltrado();
+  });
+  sincronizarFiltros();
+}
+async function pertoDeMim(destino = 'lista') {
+  try {
+    toast('Pegando sua localização…');
+    const eu = await pegarLocal();
+    if (destino === 'mapa') { centralizarEmMim(); return; }
+    F.perto = eu; F.ordem = 'distancia'; F.retorno = false;
+    sincronizarFiltros(); mostrar('lista'); carregarLista();
+    if (!RESUMO.geocodificados) toast('Ainda não há endereços localizados — rode a localização em ⚙ Base', 'err');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── rota (adicionar pela lista/ficha/mapa) ─────────────────────────
+async function alternarRota(pid, btn, tirar) {
+  if (window.event) window.event.stopPropagation();
+  try {
+    if (tirar || (btn && btn.classList.contains('on'))) {
+      const r = await api('/api/prospeccao/rota');   // sempre a de hoje
+      const p = r.paradas.find(x => x.id === pid);
+      ROTA = p ? await api(`/api/prospeccao/rota/paradas/${p.parada_id}`, { method: 'DELETE' }) : r;
+      if (btn) { btn.classList.remove('on'); btn.textContent = '+'; }
+      toast('Saiu da rota de hoje');
+    } else {
+      ROTA = await api('/api/prospeccao/rota/paradas', { method: 'POST', body: { prospect_id: pid } });
+      if (btn) { btn.classList.add('on'); btn.textContent = '✓'; }
+      toast(`Na rota de hoje (${ROTA.paradas.length} parada(s))`);
+    }
+    $('tab-rota-n').textContent = ROTA.paradas.length ? `(${ROTA.paradas.length})` : '';
+    $('k-rota').textContent = ROTA.paradas.length;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── mapa ───────────────────────────────────────────────────────────
+const COR = { A: '#34d399', B: '#38bdf8', C: '#94a3b8', G: '#fb923c' };
+function abrirMapa() {
+  if (!MAPA) {
+    MAPA = L.map('mapa', { preferCanvas: true }).setView([-20.35, -40.6], 8);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(MAPA);
+    CAMADA = L.layerGroup().addTo(MAPA);
+  }
+  setTimeout(() => MAPA.invalidateSize(), 50);
+  carregarMapa();
+}
+async function carregarMapa() {
+  try {
+    const j = await api('/api/prospeccao/mapa?' + qs());
+    CAMADA.clearLayers();
+    const pts = [];
+    j.rows.forEach(p => {
+      const cor = p.status === 'cliente' ? '#818cf8' : COR[p.faixa] || '#94a3b8';
+      const m = L.circleMarker([p.lat, p.lng], { radius: p.status === 'novo' ? 6 : 8, color: p.status === 'novo' ? cor : '#fff',
+        weight: p.status === 'novo' ? 1 : 2, fillColor: cor, fillOpacity: 0.85 });
+      m.bindPopup(`<b>${escapeHtml(p.nome)}</b><br><span style="font-size:12px">${escapeHtml(p.municipio || '')} · faixa ${p.faixa} · ${STATUS[p.status]}</span><br>
+        <button class="btn btn-sm" onclick="abrirFicha(${p.id})">Ficha</button>
+        <button class="btn btn-sm" onclick="alternarRota(${p.id}, null)">+ Rota</button>`);
+      m.addTo(CAMADA); pts.push([p.lat, p.lng]);
+    });
+    if (F.perto) L.circle([F.perto.lat, F.perto.lng], { radius: F.raio * 1000, color: '#38bdf8', weight: 1, fillOpacity: 0.05 }).addTo(CAMADA);
+    if (pts.length) MAPA.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+    $('m-info').textContent = `${j.rows.length.toLocaleString('pt-BR')} no mapa` + (j.sem_geo ? ` · ${j.sem_geo.toLocaleString('pt-BR')} sem localização (⚙ Base)` : '') + ' · filtros da Lista';
+  } catch (e) { toast(e.message, 'err'); }
+}
+function centralizarEmMim() {
+  if (!MEU_PONTO || !MAPA) return;
+  if (EU) EU.remove();
+  EU = L.circleMarker([MEU_PONTO.lat, MEU_PONTO.lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(MAPA);
+  MAPA.setView([MEU_PONTO.lat, MEU_PONTO.lng], 13);
+}
+
+// ── rota do dia ────────────────────────────────────────────────────
+$('r-data').value = hoje();
+$('r-data').addEventListener('change', () => carregarRota());
+async function carregarRota() {
+  try { ROTA = await api('/api/prospeccao/rota?data=' + $('r-data').value); desenharRota(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+function desenharRota(avisos = []) {
+  const r = ROTA;
+  $('r-avisos').innerHTML = avisos.map(a => `<div class="aviso-box">${escapeHtml(a)}</div>`).join('');
+  $('r-maps').innerHTML = r.links_maps.map((l, i) =>
+    `<a class="btn ${i ? '' : 'btn-primary'}" href="${l.url}" target="_blank" rel="noopener">🗺 Abrir no Google Maps${r.links_maps.length > 1 ? ` (paradas ${l.de}–${l.ate})` : ''}</a>`).join('');
+  if (!r.paradas.length) {
+    $('r-lista').innerHTML = '<div class="empty">Nenhuma parada neste dia. Use o “+” na Lista ou no Mapa.</div>';
+    return;
+  }
+  const algumaEta = r.paradas.some(p => p.eta_min != null);
+  $('r-lista').innerHTML = (algumaEta ? `<div class="muted" style="font-size:0.78rem;margin-bottom:8px">Horários estimados saindo às ${r.inicio} e ficando ${r.visita_min} min em cada visita.</div>` : '') +
+    r.paradas.map((p, i) => `
+    <div class="item parada ${p.visitado_em ? 'feita' : ''}">
+      <div class="ordem-n">${i + 1}</div>
+      <div class="corpo" onclick="abrirFicha(${p.id})">
+        <div class="nome">${fx(p.faixa)} ${escapeHtml(nomeDe(p))}</div>
+        <div class="sub">${escapeHtml(p.endereco || '')}${p.bairro ? ' · ' + escapeHtml(p.bairro) : ''} · ${escapeHtml(p.municipio || '')}</div>
+        <div class="meta">${p.visitado_em ? '<span class="st cliente">✓ visitado</span>' : st(p.status)}
+          ${p.eta_min != null && !p.visitado_em ? `<span class="eta">≈ ${hhmm(r.inicio, p.eta_min)}</span>` : ''}
+          ${p.lat == null ? '<span class="ret atrasado">sem localização</span>' : ''}</div>
+        <div class="acoes-parada" onclick="event.stopPropagation()">
+          <a class="btn" href="${p.navegar.maps}" target="_blank" rel="noopener">Ir (Maps)</a>
+          <a class="btn" href="${p.navegar.waze}" target="_blank" rel="noopener">Waze</a>
+          ${p.tel ? `<a class="btn" href="${p.tel}">☎</a>` : ''}
+          ${p.visitado_em ? '' : `<button class="btn btn-primary" onclick="cheguei(${p.id})">✓ Cheguei</button>`}
+        </div>
+      </div>
+      <div class="lado">
+        <button class="ic" onclick="moverParada(${i}, -1)" ${i ? '' : 'disabled'}>↑</button>
+        <button class="ic" onclick="moverParada(${i}, 1)" ${i < r.paradas.length - 1 ? '' : 'disabled'}>↓</button>
+        <button class="ic" onclick="tirarParada(${p.parada_id})" title="Tirar da rota">✕</button>
+      </div>
+    </div>`).join('');
+}
+async function moverParada(i, d) {
+  const ids = ROTA.paradas.map(p => p.parada_id);
+  [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+  ROTA = await api('/api/prospeccao/rota/ordem', { method: 'PUT', body: { data: $('r-data').value, ids } });
+  desenharRota();
+}
+async function tirarParada(id) { ROTA = await api(`/api/prospeccao/rota/paradas/${id}`, { method: 'DELETE' }); desenharRota(); carregarResumo(); }
+async function limparRota() {
+  if (!confirm('Tirar todas as paradas deste dia?')) return;
+  ROTA = await api('/api/prospeccao/rota/limpar', { method: 'POST', body: { data: $('r-data').value } }); desenharRota(); carregarResumo();
+}
+async function otimizar(daBase = false) {
+  let origem = null;
+  if (!daBase) { try { origem = await pegarLocal(); } catch (e) { toast(e.message + ' — usei a base', 'err'); } }
+  try {
+    toast('Calculando a melhor ordem…');
+    const r = await api('/api/prospeccao/rota/otimizar', { method: 'POST', body: { data: $('r-data').value, origem } });
+    ROTA = r;
+    desenharRota([(r.metodo === 'ors' ? '✓ Ordem pelo tempo real de estrada (ORS)' : 'Ordem estimada pela distância em linha reta')
+                  + ` · saída: ${r.origem ? r.origem.nome : '—'}`, ...r.avisos]);
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function cheguei(pid) {
+  let pos = null;
+  try { pos = await pegarLocal(); } catch { /* registra sem local */ }
+  const r = await registrarInteracao(pid, { tipo: 'visita', resultado: 'Visitei', ...(pos || {}) });
+  if (!r.offline) toast('Visita registrada ✓');
+  await abrirFicha(pid, 'visita');
+  carregarRota();
+}
+
+// ── ficha ──────────────────────────────────────────────────────────
+async function abrirFicha(pid, tipoInicial) {
+  try {
+    const j = await api(`/api/prospeccao/prospects/${pid}`);
+    FICHA = j.prospect; desenharFicha(tipoInicial); openModal('mFicha');
+  } catch (e) { toast(e.message, 'err'); }
+}
+function fecharFicha() {
+  closeModal('mFicha');
+  if ($('sec-lista').classList.contains('on')) carregarLista(); else if ($('sec-hoje').classList.contains('on')) carregarHoje();
+}
+function desenharFicha(tipoInicial = 'ligacao') {
+  const p = FICHA;
+  $('fi-nome').innerHTML = `${fx(p.faixa)} ${escapeHtml(nomeDe(p))}`;
+  $('fi-sub').innerHTML = `${p.nome_fantasia ? escapeHtml(p.razao_social) + ' · ' : ''}${escapeHtml(p.setor || '')} · nota ${p.nota ?? '—'}${p.ativo_receita ? '' : ' · <span style="color:var(--red)">saiu da base da Receita</span>'}`;
+  const tels = p.telefones.map(t => `
+    <div class="tel"><span class="n">${escapeHtml(t.numero)} <span class="muted" style="font-size:0.72rem">${t.rotulo}${t.celular ? ' · celular' : ''}</span></span>
+      <a class="btn btn-sm" href="${t.tel}" onclick="prepararRegistro('ligacao')">☎ Ligar</a>
+      ${t.whatsapp ? `<a class="btn btn-sm" href="${t.whatsapp}" target="_blank" rel="noopener" onclick="prepararRegistro('whatsapp')">✆ WhatsApp</a>` : ''}
+    </div>`).join('') || '<div class="muted" style="font-size:0.82rem">Sem telefone na base. Anote o que conseguir em Qualificação.</div>';
+  const email = p.contato_email || p.email;
+  $('fi-corpo').innerHTML = `
+    <div class="row2" style="margin-top:14px">
+      <div class="field"><label>Status</label><select id="fi-status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><label>Retorno</label><input type="date" id="fi-retorno" value="${p.proximo_em || ''}"></div>
+    </div>
+    <div class="field"><label>Próximo passo</label><input id="fi-passo" value="${escapeHtml(p.proximo_passo || '')}" placeholder="Ex.: ligar para o dono depois das 14h"></div>
+    <div class="linha-acoes"><button class="btn btn-sm" onclick="salvarFunil()">Salvar status e retorno</button>
+      <button class="btn btn-sm ${p.na_rota_hoje ? 'btn-ghost' : ''}" onclick="rotaDaFicha()">${p.na_rota_hoje ? '✓ Na rota de hoje' : '+ Rota de hoje'}</button></div>
+
+    <div class="bloco"><h3>Contato</h3>${tels}
+      ${email ? `<div class="tel"><span class="n">${escapeHtml(email)}</span><a class="btn btn-sm" href="mailto:${escapeHtml(email)}" onclick="prepararRegistro('email')">✉ E-mail</a></div>` : ''}
+      <div class="tel"><span class="n" style="font-family:inherit;font-size:0.82rem">${escapeHtml(p.endereco_completo || '')}
+        ${p.geo_precisao && p.geo_precisao !== 'endereco' ? `<span class="muted"> (local ${p.geo_precisao === 'manual' ? 'corrigido à mão' : 'aproximado: ' + p.geo_precisao})</span>` : ''}</span>
+        <a class="btn btn-sm" href="${p.navegar.maps}" target="_blank" rel="noopener">Ir</a>
+        <a class="btn btn-sm" href="${p.navegar.waze}" target="_blank" rel="noopener">Waze</a>
+        <button class="btn btn-sm btn-ghost" onclick="corrigirLocal()" title="Grava a sua localização atual como a da empresa">📍 Estou aqui</button></div>
+    </div>
+
+    <div class="bloco"><h3>Registrar contato</h3>
+      <div class="seg" id="fi-tipo">${Object.entries(TIPOS).map(([k, v]) => `<button data-t="${k}" class="${k === tipoInicial ? 'on' : ''}">${v}</button>`).join('')}</div>
+      <div class="row2">
+        <div class="field"><label>Resultado</label><select id="fi-res"><option value="">—</option>${RESULTADOS.map(r => `<option>${r}</option>`).join('')}</select></div>
+        <div class="field"><label>Mudar status para</label><select id="fi-novo-status"><option value="">(automático)</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>Anotação</label><textarea id="fi-nota" rows="3" placeholder="O que foi conversado, com quem, objeções…"></textarea></div>
+      <div class="row2">
+        <div class="field"><label>Retornar em</label><input type="date" id="fi-ret2"></div>
+        <div class="field"><label>Para fazer o quê</label><input id="fi-passo2" placeholder="Ex.: mandar proposta"></div>
+      </div>
+      <div class="linha-acoes" style="flex-wrap:wrap">
+        <button class="chip" onclick="retornoEm(1)">amanhã</button><button class="chip" onclick="retornoEm(3)">+3 dias</button>
+        <button class="chip" onclick="retornoEm(7)">+1 semana</button><button class="chip" onclick="retornoEm(30)">+1 mês</button>
+      </div>
+      <button class="btn btn-primary" onclick="salvarRegistro()">Salvar registro</button>
+    </div>
+
+    <div class="bloco"><h3>Qualificação</h3>
+      <div class="row2">
+        <div class="field"><label>Quem decide</label><input id="q-contato_nome" value="${escapeHtml(p.contato_nome || '')}"></div>
+        <div class="field"><label>Cargo</label><input id="q-contato_cargo" value="${escapeHtml(p.contato_cargo || '')}"></div>
+        <div class="field"><label>Telefone dele(a)</label><input id="q-contato_telefone" inputmode="tel" value="${escapeHtml(p.contato_telefone || '')}"></div>
+        <div class="field"><label>E-mail dele(a)</label><input id="q-contato_email" inputmode="email" value="${escapeHtml(p.contato_email || '')}"></div>
+        <div class="field"><label>ERP / sistema</label><input id="q-erp" list="erps" value="${escapeHtml(p.erp || '')}"></div>
+        <div class="field"><label>Vendedores</label><input id="q-qtd_vendedores" type="number" min="0" value="${p.qtd_vendedores ?? ''}"></div>
+        <div class="field"><label>Produtos (SKUs)</label><input id="q-qtd_skus" type="number" min="0" value="${p.qtd_skus ?? ''}"></div>
+      </div>
+      <datalist id="erps">${ERPS.map(e => `<option>${e}</option>`).join('')}</datalist>
+      <div class="field"><label>Dor principal</label><textarea id="q-dor" rows="2">${escapeHtml(p.dor || '')}</textarea></div>
+      <div class="field"><label>Observações</label><textarea id="q-observacoes" rows="2">${escapeHtml(p.observacoes || '')}</textarea></div>
+      <button class="btn" onclick="salvarQualificacao()">Salvar qualificação</button>
+    </div>
+
+    <div class="bloco"><h3>Histórico (${p.interacoes.length})</h3>
+      ${p.interacoes.map(i => `<div class="hist"><div><div><b>${TIPOS[i.tipo] || i.tipo}</b> ${i.resultado ? '· ' + escapeHtml(i.resultado) : ''} ${i.com_local ? '📍' : ''}</div>
+        ${i.nota ? `<div>${escapeHtml(i.nota)}</div>` : ''}<div class="q">${fmtDataHora(i.criado_em)} · ${escapeHtml(i.usuario || '')}</div></div>
+        <button class="x" title="Apagar" onclick="apagarInteracao(${i.id})">✕</button></div>`).join('') || '<div class="muted" style="font-size:0.82rem">Nenhum contato ainda.</div>'}
+    </div>
+
+    <details class="bloco"><summary>Dados da Receita</summary>
+      <dl class="dados" style="margin-top:8px">
+        <dt>CNPJ</dt><dd>${fmtCnpj(p.cnpj)}</dd>
+        <dt>Atividade</dt><dd>${escapeHtml(p.cnae || '')} ${escapeHtml(p.cnae_descricao || '')}</dd>
+        <dt>Porte</dt><dd>${escapeHtml(p.porte || '—')} · ${p.simples ? 'no Simples' : 'fora do Simples'}</dd>
+        <dt>Capital social</dt><dd>${money(p.capital_social)}</dd>
+        <dt>Estabelecimentos</dt><dd>${p.estab_brasil} no Brasil · ${p.estab_es} no ES · matriz ${escapeHtml(p.uf_matriz || '—')}</dd>
+        <dt>No ES</dt><dd>${escapeHtml(p.municipios_es || '')}</dd>
+        <dt>E-mail (Receita)</dt><dd>${escapeHtml(p.email || '—')}</dd>
+        <dt>Abertura</dt><dd>${fmtDate(p.abertura)}</dd>
+        <dt>Base</dt><dd>${escapeHtml(p.base_mes || '')}${p.novo_em ? ' · entrou em ' + escapeHtml(p.novo_em) : ''}</dd>
+      </dl>
+    </details>`;
+  document.querySelectorAll('#fi-tipo button').forEach(b => b.onclick = () => prepararRegistro(b.dataset.t));
+}
+function fmtCnpj(c) { return c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : (c || '—'); }
+function fmtDataHora(iso) { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function prepararRegistro(tipo) { document.querySelectorAll('#fi-tipo button').forEach(b => b.classList.toggle('on', b.dataset.t === tipo)); }
+function retornoEm(dias) { const d = new Date(); d.setDate(d.getDate() + dias); $('fi-ret2').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+async function salvarRegistro() {
+  const tipo = (document.querySelector('#fi-tipo button.on') || {}).dataset?.t || 'nota';
+  const body = { tipo, resultado: $('fi-res').value || null, nota: $('fi-nota').value.trim() || null };
+  const ns = $('fi-novo-status').value;
+  if (ns) body.status = ns;
+  if (ns === 'descartado') {
+    const m = prompt('Motivo do descarte:', body.resultado || '');
+    if (m === null) return;
+    body.motivo_descarte = m || 'Sem motivo informado';
+  }
+  if ($('fi-ret2').value) { body.proximo_em = $('fi-ret2').value; body.proximo_passo = $('fi-passo2').value.trim() || null; }
+  if (tipo === 'visita') { try { Object.assign(body, await pegarLocal()); } catch { /* sem local */ } }
+  try {
+    const r = await registrarInteracao(FICHA.id, body);
+    if (!r.offline) { toast('Registro salvo ✓'); await abrirFicha(FICHA.id); }
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function salvarFunil() {
+  const body = { status: $('fi-status').value, proximo_em: $('fi-retorno').value || null, proximo_passo: $('fi-passo').value };
+  if (body.status === 'descartado' && FICHA.status !== 'descartado') {
+    const m = prompt('Motivo do descarte:'); if (m === null) return; body.motivo_descarte = m || 'Sem motivo informado';
+  }
+  try {
+    FICHA = (await api(`/api/prospeccao/prospects/${FICHA.id}`, { method: 'PUT', body })).prospect;
+    desenharFicha(); toast(body.status === 'cliente' ? 'Virou cliente ✓ — já está em Cadastros' : 'Salvo ✓');
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function salvarQualificacao() {
+  const body = {};
+  ['contato_nome', 'contato_cargo', 'contato_telefone', 'contato_email', 'erp', 'qtd_vendedores', 'qtd_skus', 'dor', 'observacoes']
+    .forEach(k => body[k] = $('q-' + k).value);
+  try { FICHA = (await api(`/api/prospeccao/prospects/${FICHA.id}`, { method: 'PUT', body })).prospect; desenharFicha(); toast('Qualificação salva ✓'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+async function corrigirLocal() {
+  if (!confirm('Gravar a sua localização atual como o endereço desta empresa?')) return;
+  try {
+    const eu = await pegarLocal();
+    FICHA = (await api(`/api/prospeccao/prospects/${FICHA.id}`, { method: 'PUT', body: eu })).prospect;
+    desenharFicha(); toast('Local da empresa corrigido ✓');
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function rotaDaFicha() { await alternarRota(FICHA.id, null, FICHA.na_rota_hoje); await abrirFicha(FICHA.id); }
+async function apagarInteracao(id) {
+  if (!confirm('Apagar este registro?')) return;
+  try { await api(`/api/prospeccao/interacoes/${id}`, { method: 'DELETE' }); await abrirFicha(FICHA.id); } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── números ────────────────────────────────────────────────────────
+async function carregarNumeros() {
+  try {
+    const n = await api('/api/prospeccao/numeros');
+    const pct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '—';
+    const conv = (rows, titulo) => `
+      <div class="section-title">${titulo}</div>
+      <div class="table-wrap"><table class="tabela-mini"><thead><tr><th></th><th class="num">Empresas</th><th class="num">Contatadas</th><th class="num">Visitadas</th><th class="num">Proposta</th><th class="num">Clientes</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${escapeHtml(r.grupo || '—')}</td><td class="num">${r.total.toLocaleString('pt-BR')}</td>
+        <td class="num">${r.contatados} <span class="muted">${pct(r.contatados, r.total)}</span></td>
+        <td class="num">${r.visitados} <span class="muted">${pct(r.visitados, r.contatados)}</span></td>
+        <td class="num">${r.propostas}</td><td class="num">${r.clientes} <span class="muted">${pct(r.clientes, r.contatados)}</span></td></tr>`).join('')
+        || '<tr><td colspan="6" class="empty">Sem contatos ainda</td></tr>'}</tbody></table></div>`;
+    const maxS = Math.max(1, ...n.semanas.map(s => s.ligacoes + s.whatsapp + s.emails + s.visitas));
+    $('n-corpo').innerHTML = `
+      <div class="section-title" style="margin-top:0">Atividade por semana</div>
+      <div class="table-wrap"><table class="tabela-mini"><thead><tr><th>Semana de</th><th class="num">Ligações</th><th class="num">WhatsApp</th><th class="num">E-mails</th><th class="num">Visitas</th></tr></thead>
+      <tbody>${n.semanas.map(s => `<tr><td>${fmtDate(s.semana)}<div class="barra"><span style="width:${(s.ligacoes + s.whatsapp + s.emails + s.visitas) * 100 / maxS}%"></span></div></td>
+        <td class="num">${s.ligacoes}</td><td class="num">${s.whatsapp}</td><td class="num">${s.emails}</td><td class="num">${s.visitas}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="empty">Nenhum registro nas últimas semanas</td></tr>'}</tbody></table></div>
+      ${conv(n.por_faixa, 'Conversão por faixa (a % de visitadas e clientes é sobre as contatadas)')}
+      ${conv(n.por_setor, 'Conversão por setor')}
+      <div class="grid cols-3" style="margin-top:18px">
+        <div class="card kpi"><div class="label">Dias do 1º contato até cliente</div><div class="value">${n.dias_ate_cliente != null ? Math.round(n.dias_ate_cliente) : '—'}</div></div>
+        <div class="card"><div class="label muted" style="font-size:0.72rem;font-weight:600;text-transform:uppercase">ERP dos prospects</div>
+          ${n.erps.map(e => `<div class="tel" style="margin:6px 0 0"><span class="n" style="font-family:inherit">${escapeHtml(e.erp)}</span><b>${e.n}</b></div>`).join('') || '<div class="muted" style="font-size:0.82rem;margin-top:6px">Preencha na Qualificação</div>'}</div>
+        <div class="card"><div class="label muted" style="font-size:0.72rem;font-weight:600;text-transform:uppercase">Motivos de descarte</div>
+          ${n.motivos.map(m => `<div class="tel" style="margin:6px 0 0"><span class="n" style="font-family:inherit">${escapeHtml(m.motivo)}</span><b>${m.n}</b></div>`).join('') || '<div class="muted" style="font-size:0.82rem;margin-top:6px">Nenhum ainda</div>'}</div>
+      </div>`;
+  } catch (e) { $('n-corpo').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+}
+
+// ── ajustes / base ─────────────────────────────────────────────────
+let _tmrGeo;
+async function abrirAjustes() {
+  openModal('mAjustes');
+  const [c, r] = await Promise.all([api('/api/prospeccao/config'), carregarResumo()]);
+  $('aj-base').innerHTML = r.total
+    ? `Base atual: <b>${r.base_mes}</b> · ${r.total.toLocaleString('pt-BR')} empresas. Para atualizar, gere o arquivo do mês com <code>exportar_gestao.py</code> e importe: o histórico de contatos é mantido.`
+    : 'Nenhuma base importada ainda. Escolha o arquivo <b>prospects_es_AAAA-MM.csv.gz</b>.';
+  $('aj-msg').value = c.pros_msg_whatsapp || c.msg_padrao;
+  $('aj-origem').value = c.pros_origem_nome || '';
+  $('aj-origem-hint').textContent = c.pros_origem_lat != null ? '✓ localizado' : 'Será localizado na 1ª vez que a rota sair da base';
+  $('aj-inicio').value = c.pros_inicio; $('aj-visita').value = c.pros_visita_min; $('aj-teto').value = c.pros_geocode_limite;
+  $('aj-servicos').textContent = `Google: ${c.google_ok ? 'configurado' : 'SEM CHAVE (GOOGLE_MAPS_API_KEY)'} · ORS (tempo de estrada): ${c.ors_ok ? 'configurado' : 'sem chave — a ordem usa linha reta'}`;
+  statusGeo();
+}
+document.querySelectorAll('#aj-geo-faixas button').forEach(b => b.onclick = () => b.classList.toggle('on'));
+async function statusGeo() {
+  const s = await api('/api/prospeccao/geocodificar/status');
+  const r = RESUMO;
+  let txt = `${(r.geocodificados || 0).toLocaleString('pt-BR')} empresas localizadas · Google este mês: ${r.geocode_mes}/${r.geocode_limite}`;
+  if (s.rodando) txt += `<br>⏳ Localizando… ${s.feitos}/${s.total}`;
+  else if (s.total) txt += `<br>Último lote: ${s.feitos}/${s.total} feitos, ${s.sem_resultado} sem resultado${s.erro ? ' · parou: ' + escapeHtml(s.erro) : ''}`;
+  $('aj-geo').innerHTML = txt;
+  clearTimeout(_tmrGeo);
+  if (s.rodando) _tmrGeo = setTimeout(async () => { await carregarResumo(); statusGeo(); }, 2500);
+}
+async function geocodificar() {
+  const faixas = [...document.querySelectorAll('#aj-geo-faixas button.on')].map(b => b.dataset.f);
+  try {
+    const s = await api('/api/prospeccao/geocodificar', { method: 'POST', body: { faixas, limite: Number($('aj-geo-qtd').value) } });
+    toast(s.total ? `Localizando ${s.total} endereços…` : 'Nada a localizar nessas faixas');
+    statusGeo();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function importar() {
+  const f = $('aj-arquivo').files[0];
+  if (!f) return toast('Escolha o arquivo', 'err');
+  const fd = new FormData(); fd.append('arquivo', f);
+  toast('Importando…');
+  try {
+    const r = await fetch('/api/prospeccao/importar', { method: 'POST', body: fd, credentials: 'same-origin' });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || 'Falha na importação');
+    toast(`Base ${j.base_mes}: ${j.inseridos} novas, ${j.atualizados} atualizadas, ${j.sairam} saíram`);
+    await carregarFiltros(); await abrirAjustes(); carregarHoje(); LISTA = [];
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function salvarAjustes() {
+  try {
+    await api('/api/prospeccao/config', { method: 'PUT', body: {
+      pros_msg_whatsapp: $('aj-msg').value, pros_origem_nome: $('aj-origem').value, pros_inicio: $('aj-inicio').value,
+      pros_visita_min: Number($('aj-visita').value), pros_geocode_limite: Number($('aj-teto').value) } });
+    toast('Ajustes salvos ✓'); closeModal('mAjustes');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── início ─────────────────────────────────────────────────────────
+avisoFila(); enviarFila();
+carregarFiltros().catch(e => toast(e.message, 'err'));
+carregarHoje().catch(e => toast(e.message, 'err'));
+</script>
+</body>
+</html>

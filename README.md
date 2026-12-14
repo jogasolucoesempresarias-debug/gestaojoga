@@ -40,6 +40,7 @@ GestaoJoga/
 ├── docker-compose.dev.yml    # Postgres local em container (opcional)
 ├── .env.example
 ├── .github/workflows/deploy.yml
+├── prospeccao.py / prospeccao_core.py / prospeccao.html  # painel de visitas (Prospecção)
 ├── static/  (app.css, app.js)
 ├── login.html / trocar-senha.html
 ├── index.html (dashboard) / lancamentos.html / contas.html
@@ -70,6 +71,31 @@ Separa **competência** (quando a receita/despesa nasce) de **caixa/vencimento**
 - Fluxo projetado = entradas − saídas previstas por mês, acumulado a partir do saldo
 - Recorrência: modo **manual** (botão) ou **automático** (gera o mês na 1ª requisição do dia,
   desde o mês em que o modo foi ligado). Excluir um lançamento gerado marca o mês como pulado.
+
+---
+
+## ⌖ Prospecção (painel de visitas do comercial)
+
+Tela `/prospeccao`, feita para o celular (abas embaixo): **Hoje** (retornos que vencem, rota do dia),
+**Lista** (filtros, busca, "perto de mim", exportar telefones), **Mapa**, **Rota** (melhor ordem, Google Maps,
+Waze, check-in "Cheguei") e **Números** (atividade por semana, conversão por faixa/setor, ERPs, descartes).
+Cada empresa tem ficha com Ligar/WhatsApp/E-mail, funil (`novo → contatado → visita marcada → visitado →
+proposta → cliente | descartado`), registro de contatos com retorno agendado e qualificação (quem decide, ERP,
+vendedores, SKUs, dor). Virar **cliente** cria o contato em Cadastros.
+
+- **Base:** vem da Receita (dados abertos do CNPJ) pelo projeto `JOGA-Prospeccao/` (fora deste repo):
+  `exportar_gestao.py` gera `prospects_es_AAAA-MM.csv.gz`, importado na tela (⚙ Base). A importação mensal
+  atualiza os dados da Receita e **nunca** mexe no funil/qualificação; quem saiu da base fica marcado.
+  O arquivo tem telefone e e-mail das empresas: **nunca** commitar (este repo é público).
+- **Localização:** Google Geocoding, em lote por faixa (⚙ Base) e na hora para paradas da rota; teto mensal
+  configurável (`geocode_uso`). Endereço que muda na importação perde a coordenada (exceto corrigida à mão).
+- **Rota:** 1 chamada à matriz de tempo do openrouteservice (`/v2/matrix/driving-car`; o `/optimization` não
+  existe no host novo api.heigit.org) e a ordem é calculada aqui (vizinho mais próximo + 2-opt). Sem ORS, usa
+  linha reta × 1,3. O link do Google Maps vai em trechos de até 10 paradas.
+- **Sem sinal:** registros feitos sem internet ficam no celular (`localStorage`) e são reenviados; o
+  `client_uuid` impede duplicar.
+- Código: `prospeccao.py` (API), `prospeccao_core.py` (regras puras), `prospeccao.html` (tela),
+  testes em `tests/test_prospeccao.py`.
 
 ---
 
@@ -135,5 +161,7 @@ Mesmos **nomes** em todo lugar; o que muda são os **valores** por ambiente. O c
 | `DB_HOST` | `localhost` | `postgres_postgres` |
 | `DB_PASSWORD` | senha local | **secret** |
 | `SECRET_KEY` | qualquer | **secret** (`secrets.token_hex(32)`) |
+| `GOOGLE_MAPS_API_KEY` | chave do Maps | mesma chave (Prospecção: localizar endereços) |
+| `ORS_API_KEY` | chave do openrouteservice | mesma chave (Prospecção: tempo de estrada da rota) |
 
 O `.env` **nunca** é commitado (só o `.env.example`).

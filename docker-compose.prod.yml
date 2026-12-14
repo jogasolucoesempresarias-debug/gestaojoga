@@ -15,6 +15,10 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       SEED_SENHA_INICIAL: ${SEED_SENHA_INICIAL:-joga123}
+      # Prospecção: localização dos endereços e tempo de estrada da rota (opcionais)
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      ORS_API_KEY: ${ORS_API_KEY:-}
+      ORS_BASE_URL: ${ORS_BASE_URL:-https://api.heigit.org/openrouteservice}
     deploy:
       replicas: 1
       restart_policy:

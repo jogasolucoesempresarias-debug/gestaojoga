@@ -78,6 +78,7 @@ const NAV_ITEMS = [
   { href: '/recorrencias', ico: '↻', label: 'Recorrências' },
   { href: '/impostos',    ico: '%', label: 'Impostos' },
   { href: '/comercial',   ico: '☉', label: 'Comercial IA' },
+  { href: '/prospeccao',  ico: '⌖', label: 'Prospecção' },
   { href: '/cadastros',   ico: '⚙', label: 'Cadastros' },
 ];
 
