@@ -501,20 +501,31 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
                         (n, mes, n, limite))
             return cur.fetchone() is not None
 
-    def _google(endereco):
-        if not _reservar_geocode():
-            raise ErroApi('Teto mensal de geocodificação atingido (ajuste em ⚙ Base)', 429)
-        r = requests.get(GEOCODE_URL, params={
-            'address': endereco, 'key': GOOGLE_KEY, 'region': 'br', 'language': 'pt-BR',
-            'components': 'country:BR|administrative_area:ES'}, timeout=15)
-        j = r.json()
-        if j.get('status') == 'OK':
-            res = j['results'][0]
-            loc = res['geometry']['location']
-            return loc['lat'], loc['lng'], res['geometry'].get('location_type'), res.get('types', [])
-        if j.get('status') in ('ZERO_RESULTS',):
-            return None
-        raise RuntimeError(f"Google: {j.get('status')} {j.get('error_message', '')}".strip())
+    # Falhas momentâneas do Google: tenta de novo com espera crescente antes de desistir do lote
+    GOOGLE_TRANSITORIO = ('UNKNOWN_ERROR', 'OVER_QUERY_LIMIT')
+
+    def _google(endereco, tentativas=4):
+        for n in range(tentativas):
+            if not _reservar_geocode():
+                raise ErroApi('Teto mensal de geocodificação atingido (ajuste em ⚙ Base)', 429)
+            try:
+                r = requests.get(GEOCODE_URL, params={
+                    'address': endereco, 'key': GOOGLE_KEY, 'region': 'br', 'language': 'pt-BR',
+                    'components': 'country:BR|administrative_area:ES'}, timeout=15)
+                j = r.json()
+            except (requests.RequestException, ValueError) as e:
+                j = {'status': 'UNKNOWN_ERROR', 'error_message': str(e)[:120]}
+            status = j.get('status')
+            if status == 'OK':
+                res = j['results'][0]
+                loc = res['geometry']['location']
+                return loc['lat'], loc['lng'], res['geometry'].get('location_type'), res.get('types', [])
+            if status == 'ZERO_RESULTS':
+                return None
+            if status in GOOGLE_TRANSITORIO and n < tentativas - 1:
+                time.sleep(2 * (n + 1))
+                continue
+            raise RuntimeError(f"Google: {status} {j.get('error_message', '')}".strip())
 
     def geocodificar(p):
         """(lat, lng, precisão) do endereço; cai para CEP e depois para o município."""

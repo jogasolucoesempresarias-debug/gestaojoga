@@ -230,3 +230,23 @@ def test_google_so_para_quem_esta_liberado(client, server, monkeypatch):
     server.execute("UPDATE prospects SET geo_precisao = 'falhou'")
     r = client.post('/api/prospeccao/geocodificar', json={'faixas': ['A']}).get_json()
     assert r['ok'] and r['total'] == 0
+
+
+def test_google_erro_momentaneo_tenta_de_novo(client, server, monkeypatch):
+    import prospeccao
+    monkeypatch.setattr(prospeccao, 'GOOGLE_KEY', 'chave-falsa')
+    monkeypatch.setattr(prospeccao, 'GOOGLE_LIBERADO', {'teste@local.test'})
+    monkeypatch.setattr(prospeccao.time, 'sleep', lambda s: None)
+    respostas = iter([{'status': 'UNKNOWN_ERROR'}, {'status': 'OK', 'results': [{
+        'geometry': {'location': {'lat': -20.85, 'lng': -41.11}, 'location_type': 'ROOFTOP'}, 'types': []}]}])
+
+    class R:
+        def __init__(self, j): self._j = j
+        def json(self): return self._j
+    monkeypatch.setattr(prospeccao.requests, 'get', lambda *a, **k: R(next(respostas)))
+    _importar(client, [_linha('11111111', 'ALFA LTDA')])
+    pid = _id(server, '11111111')
+    client.post('/api/prospeccao/rota/paradas', json={'prospect_id': pid})
+    r = client.post('/api/prospeccao/rota/otimizar', json={}).get_json()
+    assert r['paradas'][0]['lat'] == -20.85 and not r['avisos']
+    assert server.scalar("SELECT SUM(qtd) FROM geocode_uso") == 2   # a tentativa que falhou também conta
