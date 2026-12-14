@@ -271,3 +271,12 @@ def test_coordenadas_do_ibge_so_melhoram_a_localizacao(client, server):
     assert geo['22222222'] == (-20.86, 'endereco')    # cidade → número: melhorou
     assert geo['33333333'] == (-20.1, 'endereco')     # Google no número não é trocado por CEP
     assert geo['44444444'] == (-20.2, 'manual')       # corrigida à mão nunca muda
+
+
+def test_supermercado_vira_setor_proprio_mesmo_com_arquivo_antigo(client, server):
+    l = _linha('11111111', 'MERCADO LTDA').replace('Atacado/distribuição', 'Varejo').replace('4639701', '4711302')
+    _importar(client, [l, _linha('22222222', 'ATACADO LTDA')])
+    setores = {x['cnpj_basico']: x['setor'] for x in server.q_all("SELECT cnpj_basico, setor FROM prospects")}
+    assert setores == {'11111111': 'Supermercados', '22222222': 'Atacado/distribuição'}
+    j = client.get('/api/prospeccao/filtros').get_json()
+    assert 'Supermercados' in [s['v'] for s in j['setores']]

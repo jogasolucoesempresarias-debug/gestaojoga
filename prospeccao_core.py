@@ -13,6 +13,12 @@ import re
 from datetime import date
 from urllib.parse import quote
 
+# ── Segmentos ─────────────────────────────────────────────────────────
+# Hipermercado, supermercado, minimercado/mercearia: setor próprio, separado do resto do varejo
+CNAES_SUPERMERCADO = ('4711301', '4711302', '4712100')
+SQL_SETOR_SUPERMERCADO = ("UPDATE prospects SET setor = 'Supermercados' "
+                          f"WHERE cnae IN {CNAES_SUPERMERCADO} AND setor IS DISTINCT FROM 'Supermercados'")
+
 # ── Funil ─────────────────────────────────────────────────────────────
 STATUS = ['novo', 'contatado', 'visita_marcada', 'visitado', 'proposta', 'cliente', 'descartado']
 STATUS_ROTULO = {

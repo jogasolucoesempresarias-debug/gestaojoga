@@ -156,6 +156,7 @@
     <div class="chipbar">
       <span class="chip" id="c-retorno" onclick="toggleChip('retorno')">Retorno até hoje</span>
       <span class="chip" id="c-nunca" onclick="toggleChip('nunca')">Nunca contatado</span>
+      <span class="chip" id="c-super" onclick="filtroSupermercado()">🛒 Supermercados</span>
       <span class="chip" id="c-perto" onclick="toggleChip('perto')" style="display:none"></span>
       <select id="f-ordem" class="chip" style="padding:5px 8px">
         <option value="">Ordem: nota</option><option value="distancia">Distância</option>
@@ -394,6 +395,7 @@ function sincronizarFiltros() {
   $('f-q').value = F.q; $('f-status').value = F.status; $('f-setor').value = F.setor;
   $('f-municipio').value = F.municipio; $('f-ordem').value = F.ordem;
   $('c-retorno').classList.toggle('on', F.retorno); $('c-nunca').classList.toggle('on', F.nunca);
+  $('c-super').classList.toggle('on', F.setor === 'Supermercados');
   const cp = $('c-perto'); cp.style.display = F.perto ? 'inline-flex' : 'none';
   cp.classList.toggle('on', !!F.perto); cp.textContent = F.perto ? `⌖ até ${F.raio} km ✕` : '';
   document.querySelectorAll('#chips-faixa .chip[data-f]').forEach(c => c.classList.toggle('on', F.faixa.has(c.dataset.f)));
@@ -401,6 +403,12 @@ function sincronizarFiltros() {
 function toggleChip(nome) {
   if (nome === 'perto') { F.perto = null; if (F.ordem === 'distancia') F.ordem = ''; }
   else F[nome] = !F[nome];
+  sincronizarFiltros(); recarregarFiltrado();
+}
+function filtroSupermercado() {
+  // liga/desliga; ao ligar, mostra todas as faixas (quase todo supermercado é B ou C)
+  if (F.setor === 'Supermercados') { F.setor = ''; F.faixa = new Set(['A']); }
+  else { F.setor = 'Supermercados'; F.faixa = new Set(); }
   sincronizarFiltros(); recarregarFiltrado();
 }
 function recarregarFiltrado() {

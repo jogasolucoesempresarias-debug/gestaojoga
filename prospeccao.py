@@ -486,6 +486,7 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
             cur.execute("""UPDATE prospects SET ativo_receita = false
                            WHERE ativo_receita AND base_mes IS DISTINCT FROM %s""", (base_mes,))
             sairam = cur.rowcount
+            cur.execute(core.SQL_SETOR_SUPERMERCADO)  # vale até para arquivo gerado antes da separação
             if primeira:  # na 1ª carga ninguém é "novo na base"
                 cur.execute("UPDATE prospects SET novo_em = NULL")
             h.registrar(cur, 'importar', 'prospects', None,

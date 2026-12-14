@@ -371,6 +371,12 @@ def migrar(conn, log=print):
         cur.execute("INSERT INTO contas (nome, saldo_inicial) VALUES ('Caixa', 0)")
         log("[seed] conta 'Caixa' criada")
 
+    # ── Prospecção: supermercados em setor próprio (vale para bases já importadas) ──
+    from prospeccao_core import SQL_SETOR_SUPERMERCADO
+    cur.execute(SQL_SETOR_SUPERMERCADO)
+    if cur.rowcount:
+        log(f"[migração] {cur.rowcount} empresa(s) movida(s) para o setor Supermercados")
+
     # ── Correção de dados: toda baixa precisa de conta ────────────────
     # Antes a baixa aceitava "sem conta" e o valor entrava no saldo do Dashboard mas em nenhuma
     # conta. Essas baixas antigas passam para a primeira conta ativa (normalmente "Caixa").
