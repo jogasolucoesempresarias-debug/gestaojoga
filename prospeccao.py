@@ -29,6 +29,10 @@ GOOGLE_KEY = os.getenv('GOOGLE_MAPS_API_KEY', '').strip()
 ORS_KEY = os.getenv('ORS_API_KEY', '').strip()
 ORS_BASE = os.getenv('ORS_BASE_URL', 'https://api.heigit.org/openrouteservice').rstrip('/')
 GEOCODE_URL = 'https://maps.googleapis.com/maps/api/geocode/json'
+# Quem pode gastar cota do Google (localizar endereços, mudar o teto). Os demais usam o que já
+# está localizado; parada sem localização vai para o fim da rota. E-mails separados por vírgula.
+GOOGLE_LIBERADO = {e.strip().lower() for e in
+                   os.getenv('PROS_GOOGLE_EMAILS', 'ggabriel.milho@gmail.com').split(',') if e.strip()}
 
 CAMPOS_RECEITA = ['cnpj', 'razao_social', 'nome_fantasia', 'setor', 'cnae', 'cnae_descricao', 'municipio',
                   'municipios_es', 'bairro', 'endereco', 'cep', 'telefone1', 'telefone2', 'email', 'porte',
@@ -50,6 +54,18 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
     def _lista(nome):
         v = request.args.get(nome, '')
         return [x for x in v.split(',') if x]
+
+    def _pode_google():
+        if not GOOGLE_KEY:
+            return False
+        email = h.scalar("SELECT lower(email) FROM usuarios WHERE id = %s", (session.get('user_id'),))
+        return email in GOOGLE_LIBERADO
+
+    def _exigir_google():
+        if not GOOGLE_KEY:
+            raise ErroApi('Falta a chave do Google (GOOGLE_MAPS_API_KEY) no servidor')
+        if not _pode_google():
+            raise ErroApi('Localizar endereços gasta cota do Google: só o administrador libera', 403)
 
     def _config():
         c = h.q_one("""SELECT pros_msg_whatsapp, pros_origem_nome, pros_origem_lat, pros_origem_lng,
@@ -552,8 +568,7 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
     @app.route('/api/prospeccao/geocodificar', methods=['POST'])
     @login_required
     def pros_geocodificar():
-        if not GOOGLE_KEY:
-            raise ErroApi('Falta a chave do Google (GOOGLE_MAPS_API_KEY) no servidor')
+        _exigir_google()
         d = h.corpo()
         faixas = [f for f in (d.get('faixas') or ['A']) if f in ('A', 'B', 'C', 'G')]
         quantos = min(max(int(d.get('limite') or 500), 1), 5000)
@@ -592,7 +607,7 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
         if cfg.get('pros_origem_lat') is not None:
             return {'lat': cfg['pros_origem_lat'], 'lng': cfg['pros_origem_lng'],
                     'nome': cfg.get('pros_origem_nome') or 'Base'}
-        if cfg.get('pros_origem_nome') and GOOGLE_KEY:
+        if cfg.get('pros_origem_nome') and _pode_google():
             try:
                 res = _google(cfg['pros_origem_nome'])
                 if res and core.dentro_do_es(res[0], res[1]):
@@ -694,9 +709,10 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
         rota = _rota(dia)
         paradas = [p for p in rota['paradas'] if not p['visitado_em']]
         avisos = []
-        # Paradas sem coordenada: tenta geocodificar agora (são poucas)
+        # Paradas sem coordenada: tenta geocodificar agora (são poucas), só para quem pode gastar o Google
+        pode_google = _pode_google()
         for p in paradas:
-            if p['lat'] is None and GOOGLE_KEY and p.get('geo_precisao') != 'falhou':
+            if p['lat'] is None and pode_google and p.get('geo_precisao') != 'falhou':
                 try:
                     res = geocodificar(p)
                     _gravar_geo(p['id'], res)
@@ -710,7 +726,8 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
         com_geo = [(p['id'], p['lat'], p['lng']) for p in paradas if p['lat'] is not None]
         sem_geo = [p['id'] for p in paradas if p['lat'] is None]
         if sem_geo:
-            avisos.append(f"{len(sem_geo)} parada(s) sem localização ficaram no fim da lista")
+            avisos.append(f"{len(sem_geo)} parada(s) sem localização ficaram no fim da lista"
+                          + ("" if pode_google else " (peça ao administrador para localizar)"))
         visita = cfg.get('pros_visita_min') or 40
         org = (origem['lat'], origem['lng'])
         metodo, minutos = 'estimativa', None
@@ -790,6 +807,7 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
         c = _config()
         c['msg_padrao'] = core.MSG_WHATSAPP_PADRAO
         c['google_ok'], c['ors_ok'] = bool(GOOGLE_KEY), bool(ORS_KEY)
+        c['pode_google'] = _pode_google()
         return jsonify({'ok': True, **c})
 
     @app.route('/api/prospeccao/config', methods=['PUT'])
@@ -810,7 +828,7 @@ def registrar(app, h):  # noqa: C901 — um registro de rotas, lido de cima para
             if not (len(v) == 5 and v[2] == ':' and v[:2].isdigit() and v[3:].isdigit()):
                 raise ErroApi('Horário inválido (use HH:MM)')
             campos['pros_inicio'] = v
-        if 'pros_geocode_limite' in d:
+        if 'pros_geocode_limite' in d and _pode_google():
             campos['pros_geocode_limite'] = h.int_faixa('Teto mensal', 0, 40000)(d['pros_geocode_limite'])
         if campos:
             sets = ', '.join(f"{k} = %s" for k in campos)

@@ -207,3 +207,26 @@ def test_resumo_numeros_e_config(client, server):
     assert cfg['pros_visita_min'] == 30 and cfg['pros_inicio'] == '07:45'
     assert client.put('/api/prospeccao/config', json={'pros_inicio': '7h'}).status_code == 400
     assert client.post('/api/prospeccao/geocodificar', json={}).status_code == 400   # sem chave do Google
+
+
+def test_google_so_para_quem_esta_liberado(client, server, monkeypatch):
+    import prospeccao
+    monkeypatch.setattr(prospeccao, 'GOOGLE_KEY', 'chave-falsa')        # nada é chamado de verdade
+    monkeypatch.setattr(prospeccao, 'GOOGLE_LIBERADO', {'outra.pessoa@local.test'})
+    assert client.post('/api/prospeccao/geocodificar', json={}).status_code == 403
+    cfg = client.get('/api/prospeccao/config').get_json()
+    assert cfg['pode_google'] is False
+    antes = cfg['pros_geocode_limite']
+    client.put('/api/prospeccao/config', json={'pros_geocode_limite': 40000})   # ignorado sem liberação
+    assert client.get('/api/prospeccao/config').get_json()['pros_geocode_limite'] == antes
+    # parada sem localização não gasta Google para quem não está liberado
+    _importar(client, [_linha('11111111', 'SEM LOCAL LTDA')])
+    client.post('/api/prospeccao/rota/paradas', json={'prospect_id': _id(server, '11111111')})
+    r = client.post('/api/prospeccao/rota/otimizar', json={}).get_json()
+    assert 'administrador' in ' '.join(r['avisos'])
+    assert server.scalar("SELECT COALESCE(SUM(qtd), 0) FROM geocode_uso") == 0
+    # liberado: pode (sem empresas a localizar, não dispara nada)
+    monkeypatch.setattr(prospeccao, 'GOOGLE_LIBERADO', {'teste@local.test'})
+    server.execute("UPDATE prospects SET geo_precisao = 'falhou'")
+    r = client.post('/api/prospeccao/geocodificar', json={'faixas': ['A']}).get_json()
+    assert r['ok'] and r['total'] == 0

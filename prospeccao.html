@@ -213,6 +213,7 @@
     <div class="info-box" id="aj-base">—</div>
     <div class="field"><label>Arquivo prospects_es_AAAA-MM.csv.gz</label><input type="file" id="aj-arquivo" accept=".gz,.csv"></div>
     <button class="btn" onclick="importar()">Importar / atualizar base</button>
+    <div id="aj-geo-bloco">
     <div class="section-title">2. Localização dos endereços (Google)</div>
     <div class="info-box" id="aj-geo">—</div>
     <div class="row2">
@@ -221,13 +222,14 @@
       <div class="field"><label>Quantas agora</label><input type="number" id="aj-geo-qtd" value="500" min="1" max="5000"></div>
     </div>
     <button class="btn" onclick="geocodificar()">Localizar endereços</button>
+    </div>
     <div class="section-title">3. Ajustes</div>
     <div class="field"><label>Mensagem do WhatsApp — use {empresa} e {cidade}</label><textarea id="aj-msg" rows="5"></textarea></div>
     <div class="field"><label>Ponto de partida padrão (endereço)</label><input id="aj-origem" placeholder="Rua, nº, bairro, cidade - ES"><div class="hint" id="aj-origem-hint"></div></div>
     <div class="row3">
       <div class="field"><label>Saída</label><input type="time" id="aj-inicio"></div>
       <div class="field"><label>Min. por visita</label><input type="number" id="aj-visita" min="5" max="240"></div>
-      <div class="field"><label>Teto Google/mês</label><input type="number" id="aj-teto" min="0" max="40000"></div>
+      <div class="field" id="aj-teto-wrap"><label>Teto Google/mês</label><input type="number" id="aj-teto" min="0" max="40000"></div>
     </div>
     <div class="hint muted" id="aj-servicos" style="font-size:0.78rem;margin-bottom:10px"></div>
     <div class="modal-actions"><button class="btn btn-primary" onclick="salvarAjustes()">Salvar ajustes</button></div>
@@ -742,7 +744,7 @@ async function carregarNumeros() {
 }
 
 // ── ajustes / base ─────────────────────────────────────────────────
-let _tmrGeo;
+let _tmrGeo, PODE_GOOGLE = false;
 async function abrirAjustes() {
   openModal('mAjustes');
   const [c, r] = await Promise.all([api('/api/prospeccao/config'), carregarResumo()]);
@@ -753,8 +755,12 @@ async function abrirAjustes() {
   $('aj-origem').value = c.pros_origem_nome || '';
   $('aj-origem-hint').textContent = c.pros_origem_lat != null ? '✓ localizado' : 'Será localizado na 1ª vez que a rota sair da base';
   $('aj-inicio').value = c.pros_inicio; $('aj-visita').value = c.pros_visita_min; $('aj-teto').value = c.pros_geocode_limite;
-  $('aj-servicos').textContent = `Google: ${c.google_ok ? 'configurado' : 'SEM CHAVE (GOOGLE_MAPS_API_KEY)'} · ORS (tempo de estrada): ${c.ors_ok ? 'configurado' : 'sem chave — a ordem usa linha reta'}`;
-  statusGeo();
+  $('aj-servicos').textContent = `Google: ${c.google_ok ? 'configurado' : 'SEM CHAVE (GOOGLE_MAPS_API_KEY)'} · ORS (tempo de estrada): ${c.ors_ok ? 'configurado' : 'sem chave — a ordem usa linha reta'}`
+    + (c.pode_google ? '' : ' · localizar endereços: só o administrador');
+  PODE_GOOGLE = !!c.pode_google;
+  $('aj-geo-bloco').style.display = PODE_GOOGLE ? '' : 'none';
+  $('aj-teto-wrap').style.display = PODE_GOOGLE ? '' : 'none';
+  if (PODE_GOOGLE) statusGeo();
 }
 document.querySelectorAll('#aj-geo-faixas button').forEach(b => b.onclick = () => b.classList.toggle('on'));
 async function statusGeo() {
@@ -792,7 +798,8 @@ async function salvarAjustes() {
   try {
     await api('/api/prospeccao/config', { method: 'PUT', body: {
       pros_msg_whatsapp: $('aj-msg').value, pros_origem_nome: $('aj-origem').value, pros_inicio: $('aj-inicio').value,
-      pros_visita_min: Number($('aj-visita').value), pros_geocode_limite: Number($('aj-teto').value) } });
+      pros_visita_min: Number($('aj-visita').value),
+      ...(PODE_GOOGLE ? { pros_geocode_limite: Number($('aj-teto').value) } : {}) } });
     toast('Ajustes salvos ✓'); closeModal('mAjustes');
   } catch (e) { toast(e.message, 'err'); }
 }
