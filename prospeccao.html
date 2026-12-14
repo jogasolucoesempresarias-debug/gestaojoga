@@ -61,7 +61,7 @@
   .parada { border-left: 3px solid var(--accent); }
   .parada.feita { opacity: 0.6; border-left-color: var(--green); }
   .ordem-n { font: 700 0.85rem 'JetBrains Mono', monospace; color: var(--accent); min-width: 24px; }
-  #mapa .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9); }
+  #mapa .tiles-escuras { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9); }
   .eta { font: 600 0.78rem 'JetBrains Mono', monospace; color: var(--text); }
   .acoes-parada { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .acoes-parada .btn { padding: 7px 10px; font-size: 0.78rem; }
@@ -460,11 +460,13 @@ const COR = { A: '#34d399', B: '#38bdf8', C: '#94a3b8', G: '#fb923c' };
 function abrirMapa() {
   if (!MAPA) {
     MAPA = L.map('mapa', { preferCanvas: true }).setView([-20.35, -40.6], 8);
-    // A política do OpenStreetMap exige que o navegador diga de que site vem o pedido (Referer):
-    // manda só o domínio (strict-origin), nunca o caminho da página.
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(MAPA);
+    // Fundo da Esri (sem chave). O OpenStreetMap bloqueia o uso em sistemas ("Access blocked").
+    const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+    const ruas = L.tileLayer(esri + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, className: 'tiles-escuras', attribution: 'Mapa &copy; Esri, HERE, Garmin, OpenStreetMap' }).addTo(MAPA);
+    const satelite = L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution: 'Imagens &copy; Esri, Maxar, Earthstar Geographics' });
+    L.control.layers({ 'Ruas': ruas, 'Satélite': satelite }, null, { position: 'topright' }).addTo(MAPA);
     CAMADA = L.layerGroup().addTo(MAPA);
   }
   setTimeout(() => MAPA.invalidateSize(), 50);
