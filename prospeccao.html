@@ -585,12 +585,28 @@ async function cheguei(pid) {
 async function abrirFicha(pid, tipoInicial) {
   try {
     const j = await api(`/api/prospeccao/prospects/${pid}`);
-    FICHA = j.prospect; desenharFicha(tipoInicial); openModal('mFicha');
+    FICHA = j.prospect; desenharFicha(tipoInicial);
+    // o "voltar" do celular fecha a ficha em vez de sair da Prospecção
+    if (!$('mFicha').classList.contains('open')) history.pushState({ ficha: pid }, '');
+    openModal('mFicha');
   } catch (e) { toast(e.message, 'err'); }
 }
 function fecharFicha() {
+  if (history.state && history.state.ficha) history.back();   // o popstate abaixo fecha
+  else aoFecharFicha();
+}
+window.addEventListener('popstate', () => { if ($('mFicha').classList.contains('open')) aoFecharFicha(); });
+function aoFecharFicha() {
   closeModal('mFicha');
-  if ($('sec-lista').classList.contains('on')) carregarLista(); else if ($('sec-hoje').classList.contains('on')) carregarHoje();
+  // Atualiza só a linha desta empresa: recarregar a lista perderia a posição e as páginas já abertas
+  const i = LISTA.findIndex(x => x.id === FICHA.id);
+  if (i >= 0) {
+    Object.keys(LISTA[i]).forEach(k => { if (k in FICHA) LISTA[i][k] = FICHA[k]; });
+    const el = $('lista').querySelector('#it-' + FICHA.id);
+    if (el) el.outerHTML = itemHtml(LISTA[i]);
+  }
+  if ($('sec-hoje').classList.contains('on')) carregarHoje();
+  else carregarResumo().catch(() => {});
 }
 function desenharFicha(tipoInicial = 'ligacao') {
   const p = FICHA;
